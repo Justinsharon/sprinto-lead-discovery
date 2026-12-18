@@ -55,10 +55,19 @@ def same_site(url: str, domain: str) -> bool:
 
 
 def norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9@.]+", " ", s.lower()).strip()
+    """Lowercase, fold accents, keep letters/digits and the dots/@ inside email addresses."""
+    s = re.sub(r"[^a-z0-9@.]+", " ", ascii_fold(s).lower())
+    s = re.sub(r"(?<![a-z0-9])\.|\.(?![a-z0-9])", " ", s)
+    return " ".join(s.split())
+
+
+def ascii_fold(s: str) -> str:
+    """'José Núñez' -> 'Jose Nunez'."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
 
 
 def quote_in(quote: str, *texts: str) -> bool:
     """Anti-hallucination check: the model's quote must actually appear on the page."""
     q = norm(quote)
-    return bool(q) and len(q) >= 3 and any(q in norm(t) for t in texts)
+    return bool(q) and len(q) >= 3 and any(f" {q} " in f" {norm(t)} " for t in texts)

@@ -1,0 +1,148 @@
+"""The human gate. Every draft waits here for the Growth Lead: approve as-is, edit and approve, or
+reject. Nothing is sent. After each review the worker learns from it and redrafts every lead she has
+not reviewed yet, so the next draft she opens already carries the lesson."""
+import json
+import queue
+import threading
+import traceback
+from pathlib import Path
+
+from .drafts import write_draft
+from .feedback import LOCK, Store, disagreement, series
+
+REVIEWABLE = ("qualify", "review")
+
+
+class DraftBook:
+    def __init__(self, path: Path):
+        self.path = path
+        self.data = json.loads(path.read_text()) if path.exists() else {}
+
+    def save(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, indent=1))
+        tmp.replace(self.path)
+
+    def latest(self, lead_id: str) -> dict | None:
+        d = self.data.get(lead_id)
+        return d["versions"][-1] if d and d["versions"] else None
+
+    def add_version(self, lead_id: str, v: dict):
+        d = self.data.setdefault(lead_id, {"versions": [], "status": "pending"})
+        v["v"] = len(d["versions"]) + 1
+        d["versions"].append(v)
+        self.save()
+
+
+def draftable(lead: dict) -> bool:
+    return lead.get("verdict") in REVIEWABLE and bool(lead.get("contact"))
+
+
+def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=print, only: str | None = None) -> int:
+    """(Re)draft every unreviewed lead whose draft predates the newest lessons."""
+    made = 0
+    for lead in leads:
+        lid = lead.get("domain")
+        if not lid or not draftable(lead) or (only and lid != only):
+            continue
+        d = book.data.get(lid)
+        if d and d["status"] != "pending":
+            continue
+        last = book.latest(lid)
+        if last and last["lessons_version"] >= store.version and not only:
+            continue
+        try:
+            v = write_draft(lead, llm, store.top_lessons(), store.examples_for(lead), store.version)
+        except Exception as e:  # model down: keep the old draft, say why
+            book.data.setdefault(lid, {"versions": [], "status": "pending"})["error"] = str(e)[:200]
+            book.save()
+            log(f"draft failed for {lead['company']}: {e}")
+            continue
+        book.data.setdefault(lid, {"versions": [], "status": "pending"}).pop("error", None)
+        book.add_version(lid, v)
+        made += 1
+        log(f"drafted {lead['company']} (lessons v{store.version}, personalization {v['personalization']})")
+    return made
+
+
+class Reviewer:
+    """Owns the stores and a single background worker, so learning and redrafting never race."""
+
+    def __init__(self, data_dir: Path, leads: list[dict], llm, read_only: bool = False):
+        self.leads, self.llm, self.read_only = leads, llm, read_only
+        self.book = DraftBook(data_dir / "drafts.json")
+        self.store = Store(data_dir / "feedback.json")
+        self.jobs: queue.Queue = queue.Queue()
+        self.status = {"busy": False, "last_error": None, "last_event": None}
+        if not read_only:
+            threading.Thread(target=self._work, daemon=True).start()
+
+    def lead(self, lid: str) -> dict | None:
+        return next((l for l in self.leads if l.get("domain") == lid), None)
+
+    def review(self, lid: str, action: str, subject: str = "", body: str = "", reason: str = "") -> dict:
+        if self.read_only:
+            raise PermissionError("demo data is read-only")
+        if action not in ("approve", "edit", "reject"):
+            raise ValueError("action must be approve, edit or reject")
+        lead, before = self.lead(lid), self.book.latest(lid)
+        if not lead or not before:
+            raise KeyError("no draft for this lead")
+        with LOCK:
+            d = self.book.data[lid]
+            if d["status"] != "pending":
+                raise ValueError(f"already reviewed ({d['status']})")
+            after = {"subject": subject, "body": body} if action == "edit" else None
+            if action == "edit" and (subject.strip(), body.strip()) == (before["subject"].strip(), before["body"].strip()):
+                action, after = "approve", None   # saved without changes = approved as-is
+            score = disagreement(action, before, after)
+            from .drafts import facts_for, personalization
+            rec = self.store.add_record({
+                "lead_id": lid, "company": lead["company"], "action": action, "reason": reason,
+                "rung": (lead.get("contact") or {}).get("rung"), "round": (lead.get("news") or {}).get("round"),
+                "draft_version": before["v"], "lessons_version": before["lessons_version"],
+                "lessons_applied": before.get("lessons_applied", []),
+                "before": {"subject": before["subject"], "body": before["body"]},
+                "after": after or ({"subject": before["subject"], "body": before["body"]} if action == "approve" else None),
+                "disagreement": score,
+                "personalization_before": before["personalization"],
+                "personalization_after": personalization(f"{subject} {body}", facts_for(lead))["score"] if after else
+                (before["personalization"] if action == "approve" else None),
+            })
+            d.update(status={"approve": "approved", "edit": "edited", "reject": "rejected"}[action],
+                     review_id=rec["id"], final=rec["after"])
+            self.book.save()
+        self.jobs.put(("learn", rec["id"]))
+        return rec
+
+    def redraft(self, lid: str):
+        if self.read_only:
+            raise PermissionError("demo data is read-only")
+        self.jobs.put(("redraft", lid))
+
+    def _work(self):
+        while True:
+            kind, arg = self.jobs.get()
+            self.status["busy"] = True
+            try:
+                if kind == "learn":
+                    rec = next(r for r in self.store.data["records"] if r["id"] == arg)
+                    try:
+                        added = self.store.learn(rec, self.llm)
+                        self.status["last_event"] = f"learned {len(added)} new lesson(s) from {rec['company']}"
+                    except Exception as e:
+                        self.status["last_error"] = f"could not learn from {rec['company']}: {e}"
+                    draft_pending(self.leads, self.book, self.store, self.llm)
+                elif kind == "redraft":
+                    draft_pending(self.leads, self.book, self.store, self.llm, only=arg)
+            except Exception as e:
+                self.status["last_error"] = str(e)
+                traceback.print_exc()
+            finally:
+                self.status["busy"] = not self.jobs.empty()
+
+    def state(self) -> dict:
+        return {"drafts": self.book.data, "feedback": {"version": self.store.version,
+                                                       "records": self.store.data["records"],
+                                                       "lessons": self.store.data["lessons"]},
+                "series": series(self.store.data["records"]), "worker": self.status, "read_only": self.read_only}

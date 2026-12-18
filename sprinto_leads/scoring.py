@@ -48,14 +48,13 @@ def score(fields: dict, tried: set, news: dict | None) -> dict:
         "regulated": bool(filled(fields, "regulated_buyers")),
         "cloud": bool(filled(fields, "cloud_stack")),
     }
-    have_news = bool(news.get("date"))
     signals, total, unsettled = [], 0, 0
     for row in ROWS:
         if row.kind != "signal":
             continue
         got = earned[row.key]
         sources = set(row.pages) - {"news"}
-        settled = got or sources <= tried or ("news" in row.pages and have_news and row.key == "growth")
+        settled = got or sources <= tried
         if row.key == "cert_gap":
             settled = "trust" in tried or bool(held_certs(fields))
         pts = row.points if got else 0

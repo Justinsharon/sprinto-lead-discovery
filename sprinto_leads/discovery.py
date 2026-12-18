@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 
 from . import config
 from .clean import clean_html, squash
+from .llm import LLMError
 
 TRIAGE_SYSTEM = (
     "You classify startup funding headlines for a B2B sales team. Reply with JSON only. "
@@ -80,8 +81,18 @@ def triage(items: list[dict], llm) -> list[dict]:
             "if consumer, hardware, biotech, fund, or a non-software business; null if you cannot tell), what "
             "(under 12 words: what the company sells). Return a JSON list.\n\n" + lines
         )
-        res = llm.json(prompt, TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=4000)
+        try:
+            res = llm.json(prompt, TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=4000)
+        except LLMError as e:
+            print(f"triage batch {i // 40 + 1} failed: {e}", flush=True)
+            continue
+        if isinstance(res, dict):   # the model sometimes wraps the list: {"results": [...]}
+            res = next((v for v in res.values() if isinstance(v, list)), [])
+        if not res:
+            print(f"triage batch {i // 40 + 1}: model returned no rows", flush=True)
         for r in res if isinstance(res, list) else []:
+            if not isinstance(r, dict):
+                continue
             try:
                 n = int(r.get("n"))
             except (TypeError, ValueError):
@@ -175,7 +186,11 @@ def resolve(row: dict, fetcher, llm) -> dict:
         domain, article = from_article(row, fetcher)
         how = "linked from the funding article" if domain else None
     if not domain:
-        for cand in guess_domain(row, llm):
+        try:
+            cands = guess_domain(row, llm)
+        except LLMError:
+            cands = []
+        for cand in cands:
             if confirm_domain(cand, row["company"], fetcher):
                 domain, how = cand, "model guess, confirmed by the homepage naming the company"
                 break

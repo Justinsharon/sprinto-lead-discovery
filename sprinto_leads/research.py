@@ -9,6 +9,7 @@ from . import ats, config
 from .clean import clean_html, same_site
 from .evidence_map import PAGES, RUNGS
 from .extract import extract_fields
+from .llm import LLMError
 from .scoring import band, decided, filled, held_certs, score
 
 EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -73,7 +74,12 @@ def research(company: dict, fetcher, llm) -> dict:
         return finish(company, fields, rejected, pages, flags, tried, "unresolved",
                       short="homepage unreachable: " + pages[-1]["reason"], emails=emails)
 
-    got, rej = extract_fields(llm, "home", domain, home, needed("home", fields), company["company"])
+    try:
+        got, rej = extract_fields(llm, "home", domain, home, needed("home", fields), company["company"])
+    except LLMError as e:
+        flags.append(f"model failed on the homepage: {e}")
+        return finish(company, fields, rejected, pages, flags, tried, "unresolved",
+                      short="model unavailable while reading the homepage", emails=emails)
     merge(fields, got); rejected += rej
     tried.add("home")
     links = home.links
@@ -148,7 +154,11 @@ def fetch_rung(rung, links, domain, fetcher, llm, name, fields, rejected, pages,
                     if got:
                         return got
                     break
-        got, rej = extract_fields(llm, rung, url, clean, needed(rung, fields), name)
+        try:
+            got, rej = extract_fields(llm, rung, url, clean, needed(rung, fields), name)
+        except LLMError as e:
+            pages[-1].update(ok=False, reason=f"model_error: {str(e)[:80]}")
+            return {}
         rejected += rej
         return got
     return {}

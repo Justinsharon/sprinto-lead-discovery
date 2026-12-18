@@ -1,11 +1,13 @@
 # sprinto-lead-discovery
 
-Lead discovery for Sprinto's outbound: find SaaS companies that just raised a Series A–C round,
-decide from their public website whether they fit Sprinto's ICP, and surface the right
-decision-maker with an email, all in one dashboard you can defend row by row.
+Lead discovery and outreach drafts for Sprinto's Growth Lead: find SaaS companies that just raised a
+Series A–C round, decide from their public website whether they fit Sprinto's ICP, find the
+decision-maker and their email (Hunter.io), and write a first email for her to review. Her edits
+teach the next draft, and the dashboard shows it learning.
 
 ```
-funding feeds ──► Rubric 1 (qualify) ──► scraping loop (evidence map) ──► Rubric 2 (score) ──► Rubric 3 (contact) ──► dashboard
+funding news ─► Rubric 1 ─► scraping loop (evidence map) ─► Rubric 2 score ─► Rubric 3 POC + Hunter.io email
+            ─► AI draft ─► YOUR REVIEW (approve / edit / reject, nothing is sent) ─► lessons ─► better next draft
 ```
 
 ![dashboard](docs/dashboard.png)
@@ -14,8 +16,8 @@ funding feeds ──► Rubric 1 (qualify) ──► scraping loop (evidence map
 
 ```bash
 pip install -r requirements.txt
-python -m sprinto_leads run            # discover from funding feeds, research, find contacts
-python -m sprinto_leads serve          # open http://localhost:8000/dashboard/
+python -m sprinto_leads run            # discover, research, find POCs + emails, write drafts
+python -m sprinto_leads serve          # dashboard + review queue: http://localhost:8000/dashboard/
 ```
 
 Other commands:
@@ -28,11 +30,20 @@ python -m examples.make_demo                     # rebuild the fictional demo da
 python -m pytest -q
 ```
 
-The model is Claude, called through OpenRouter. The key goes in `OPENROUTER_API_KEY` (or is
-injected by your network proxy). `LEADS_MODEL_FAST` and `LEADS_MODEL_SMART` change the models.
+Keys (or let a network proxy inject them):
 
-With no `data/leads.json`, the dashboard shows the **demo**: fictional companies on reserved
-`.test` domains, produced by running the real loop on made-up pages.
+| Service | Variable | Used for |
+|---|---|---|
+| OpenRouter (Claude) | `OPENROUTER_API_KEY` | reading pages, drafting, learning from edits |
+| Hunter.io | `HUNTER_API_KEY` (sent as `X-API-KEY`) | POC emails: domain search, then email finder |
+
+`LEADS_MODEL_FAST` / `LEADS_MODEL_SMART` change the models; `LEADS_MAX_COMPANIES` (default 13) the
+shortlist; `LEADS_HUNTER_MAX_CALLS` (default 26) caps Hunter credits per run. Hunter's free plan has
+25 searches a month.
+
+With no `data/leads.json`, the dashboard shows a read-only **demo**: fictional companies on `.test`
+domains. The page reader, the drafter and four of the Growth Lead's edits are scripted there; the
+scoring, review gate, disagreement score and learning store are the real code.
 
 ## How a company gets onto the list
 
@@ -53,9 +64,30 @@ With no `data/leads.json`, the dashboard shows the **demo**: fictional companies
    at most 3 fetches. Titles map to the ladder in code: Security/Compliance owner → IT/Infra → CTO /
    VP Eng → Founder/CEO; under 50 people it goes straight to the CTO or founder. Nobody on the ladder →
    human triage, never a junior IC. No LinkedIn.
-6. **Email.** Found verbatim on the site (high), built from a pattern learned from another address on the
-   site (medium), or the most common startup pattern (low, clearly marked **unverified**, with
-   alternatives). A published shared inbox (security@, compliance@) is kept as a fallback.
+6. **Email (Hunter.io).** A domain search lists the people Hunter knows at the company with their
+   positions; positions are mapped onto the ladder in code and merged with the people found on the
+   site, and the best rung wins. If the winner came from the site and Hunter's list lacks them, one
+   email-finder call. Without Hunter: an address found on the site (high), a pattern learned from the
+   site (medium), or the most common startup pattern (low, marked **unverified**).
+7. **Draft.** Claude writes the first email from the verified facts only, under fixed rules (open with a
+   specific fact, compliance consequence before the pitch, Sprinto in one sentence, a short ask).
+
+## The review gate and the feedback loop
+
+Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.
+Nothing is ever sent; approved emails are copied into your own mail client (or exported as CSV).
+
+- **Disagreement score** (per review): approve as-is = 0, rejection = 100, an edit = the share of words
+  you changed (word-level edit distance ÷ the longer text × 100). The editor shows it live as you type.
+- **Learning:** after each review Claude compares the draft with what you approved and writes short,
+  general rules ("open with a specific fact, never a pleasantry"), or reinforces rules it already has.
+  They're stored in `data/feedback.json` with your before/after text.
+- **Applying:** every draft you haven't reviewed yet is rewritten in the background with the strongest
+  lessons and your two most relevant before/after examples, in their own prompt section (the fixed rules
+  still win). So lead #2 already carries what you taught it on lead #1.
+- **Personalization:** how many verified company facts the AI draft actually uses, out of 3.
+- The dashboard charts, review by review: disagreement (should fall), personalization (should rise), and
+  lessons learned (feedback, should grow).
 
 Every field the model fills carries a verbatim quote and its URL. Code checks the quote is really on the
 page; if it isn't, the claim is thrown out and listed in the dashboard.
@@ -64,6 +96,7 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the evidence map, the limits and why ea
 
 ## Data and privacy
 
-`data/` holds names and work emails of real people, so it is git-ignored: this repo is public.
+`data/` holds names, work emails and email drafts for real people, so it is git-ignored: this repo is
+public. The server listens on localhost only and never serves `data/` or the code over HTTP.
 The agent reads public pages only, respects robots.txt and bot challenges, and identifies itself
 with its own user agent. Check your outreach against GDPR / CAN-SPAM before sending.

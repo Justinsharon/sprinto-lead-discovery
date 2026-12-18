@@ -3,7 +3,7 @@ No LinkedIn. Titles map to rungs in code; anyone below the ladder is never picke
 import re
 
 from . import config
-from .clean import clean_html, norm, quote_in, same_site
+from .clean import ascii_fold, clean_html, norm, quote_in, same_site
 
 LADDER = [
     (1, "Security / Compliance owner", re.compile(
@@ -115,9 +115,9 @@ def find_contact(lead: dict, fetcher, llm) -> dict:
 
 
 def parts(name: str):
-    bits = [re.sub(r"[^a-z]", "", b) for b in name.lower().split()]
-    bits = [b for b in bits if b]
-    return bits[0], bits[-1]
+    bits = [re.sub(r"[^a-z]", "", b) for b in ascii_fold(name).lower().split()]
+    bits = [b for b in bits if b and b not in ("dr", "mr", "ms", "mrs", "prof")]
+    return (bits[0], bits[-1]) if bits else ("", "")
 
 
 PATTERNS = {
@@ -129,6 +129,8 @@ PATTERNS = {
 
 def email_for(person: dict, site_emails: list, domain: str, people: list) -> dict:
     f, l = parts(person["name"])
+    if not f or not l:
+        return role_inbox(site_emails)
     for e in site_emails:
         local = e.split("@")[0]
         if local in {fn(f, l) for fn in PATTERNS.values()}:

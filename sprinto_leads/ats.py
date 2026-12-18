@@ -1,9 +1,11 @@
 """Scraping is a last resort. When a careers page links to Greenhouse, Lever or Ashby, read their
 public job-board JSON instead: structured, stable, and counted by code rather than by the model."""
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
-COMPLIANCE_RE = re.compile(r"complian|\bgrc\b|soc ?2|iso ?27001|security|audit|risk|privacy", re.I)
+COMPLIANCE_RE = re.compile(
+    r"complian|\bgrc\b|soc ?2|iso ?27001|information security|infosec|security (engineer|lead|manager|architect|analyst)|"
+    r"(head|director|vp) of security|\bciso\b|it audit|security audit", re.I)
 CLOUD_RE = re.compile(r"\b(AWS|Amazon Web Services|GCP|Google Cloud|Azure|Kubernetes|Terraform|Docker)\b", re.I)
 
 
@@ -13,7 +15,12 @@ def board_api(url: str) -> tuple[str, str] | None:
     if not parts:
         return None
     if host in ("boards.greenhouse.io", "job-boards.greenhouse.io"):
-        return "greenhouse", f"https://boards-api.greenhouse.io/v1/boards/{parts[0]}/jobs?content=true"
+        token = parts[0]
+        if token == "embed":   # boards.greenhouse.io/embed/job_board?for=<token>
+            token = (parse_qs(u.query).get("for") or [""])[0]
+            if not token:
+                return None
+        return "greenhouse", f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"
     if host == "jobs.lever.co":
         return "lever", f"https://api.lever.co/v0/postings/{parts[0]}?mode=json"
     if host == "jobs.ashbyhq.com":

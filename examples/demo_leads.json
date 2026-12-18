@@ -1,12 +1,12 @@
 {
  "demo": true,
- "generated_at": "2026-12-18T11:51:18.468770+00:00",
+ "generated_at": "2026-12-18T12:10:56.333286+00:00",
  "duration_s": 0,
  "discovery": {
   "mode": "funding_feeds",
   "demo": true,
   "headlines": 42,
-  "passed_rubric1": 6
+  "passed_rubric1": 10
  },
  "limits": {
   "research_fetches": 4,
@@ -14,10 +14,15 @@
   "qualify_at": 70,
   "review_at": 40,
   "news_window_days": 30,
-  "max_companies": 15
+  "max_companies": 13
+ },
+ "hunter": {
+  "calls": 6,
+  "max_calls": 26,
+  "note": ""
  },
  "llm": {
-  "calls": 10,
+  "calls": 17,
   "cost_usd": 0.0,
   "models": [
    "anthropic/claude-haiku-5.5",
@@ -175,7 +180,7 @@
     "date": "2026-12-15T09:00:00+00:00",
     "round": "series b",
     "amount": "$30M",
-    "what": "fictional company for the demo",
+    "what": "spend management for finance teams",
     "feed": "demo"
    },
    "fields": {
@@ -186,8 +191,8 @@
      "page": "news"
     },
     "buyer": {
-     "value": "mid-market finance teams",
-     "quote": "mid-market finance teams",
+     "value": "Spend management for mid-market finance teams",
+     "quote": "Spend management for mid-market finance teams",
      "url": "ledgerly.test",
      "page": "home"
     },
@@ -213,7 +218,7 @@
        "status": "in_progress"
       }
      ],
-     "quote": "SOC 2 Type II audit is in progress",
+     "quote": "Our SOC 2 Type II audit is in progress, expected Q2.",
      "url": "https://ledgerly.test/trust",
      "page": "trust"
     },
@@ -234,10 +239,9 @@
     "cloud_stack": {
      "value": [
       "AWS",
-      "Kubernetes",
-      "Terraform"
+      "Kubernetes"
      ],
-     "quote": "AWS, Kubernetes, Terraform",
+     "quote": "AWS, Kubernetes",
      "url": "https://boards.greenhouse.io/ledgerly",
      "page": "careers"
     }
@@ -332,44 +336,912 @@
    },
    "verdict": "qualify",
    "short_circuit": null,
-   "site_emails": [
-    "security@ledgerly.test"
-   ],
+   "site_emails": [],
    "contact": {
     "name": "Mira Shah",
     "title": "Head of Security",
-    "quote": "Mira Shah, Head of Security",
-    "source_url": "https://ledgerly.test/team",
     "rung": 1,
-    "rung_label": "Security / Compliance owner"
+    "rung_label": "Security / Compliance owner",
+    "quote": "Head of Security",
+    "source_url": "https://hunter.io (domain search: ledgerly.test)",
+    "source": "hunter",
+    "hunter_email": "mira.shah@ledgerly.test",
+    "hunter_confidence": 95,
+    "hunter_status": "valid"
    },
    "alternates": [
     {
      "name": "Ravi Kumar",
-     "title": "Co-founder and CEO",
-     "quote": "Ravi Kumar, Co-founder and CEO",
-     "source_url": "https://ledgerly.test/team",
+     "title": "Co-founder & CEO",
      "rung": 4,
-     "rung_label": "Founder / CEO"
+     "rung_label": "Founder / CEO",
+     "quote": "Co-founder & CEO",
+     "source_url": "https://hunter.io (domain search: ledgerly.test)",
+     "source": "hunter",
+     "hunter_email": "ravi.kumar@ledgerly.test",
+     "hunter_confidence": 95,
+     "hunter_status": "valid"
     }
    ],
    "early_stage_rule": false,
-   "people_seen": 2,
-   "contact_fetches": 1,
+   "people_seen": 0,
+   "contact_fetches": 2,
    "contact_pages": [
     {
      "url": "https://ledgerly.test/team",
-     "ok": true,
-     "reason": ""
+     "ok": false,
+     "reason": "http_404"
+    },
+    {
+     "url": "https://ledgerly.test/about",
+     "ok": false,
+     "reason": "http_404"
     }
    ],
    "email": {
     "address": "mira.shah@ledgerly.test",
-    "confidence": "medium",
-    "method": "pattern 'first.last' learned from ravi.kumar@ledgerly.test on the site",
-    "alternatives": []
+    "confidence": "high",
+    "method": "Hunter.io domain search (score 95, valid)",
+    "alternatives": [],
+    "verified": true
    },
    "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 3,
+    "calls": 1
+   },
+   "status": "not_contacted"
+  },
+  {
+   "company": "Northwind Payroll",
+   "domain": "northwind.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Northwind Payroll raises $24M Series B (fictional)",
+    "url": "https://news.example/northwind payroll",
+    "source": "demo",
+    "date": "2026-12-14T09:00:00+00:00",
+    "round": "series b",
+    "amount": "$24M",
+    "what": "multi-country payroll",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series B",
+     "quote": "Northwind Payroll raises $24M Series B (fictional)",
+     "url": "https://news.example/northwind payroll",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "Payroll and benefits software for multi-country HR teams",
+     "quote": "Payroll and benefits software for multi-country HR teams",
+     "url": "northwind.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Payroll and benefits software for multi-country HR teams",
+     "url": "northwind.test",
+     "page": "home"
+    },
+    "regulated_buyers": {
+     "value": [
+      "healthcare"
+     ],
+     "quote": "Used by hospitals",
+     "url": "northwind.test",
+     "page": "home"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "in_progress"
+      }
+     ],
+     "quote": "We are working towards ISO 27001 certification this year.",
+     "url": "https://northwind.test/trust",
+     "page": "trust"
+    },
+    "open_roles": {
+     "value": 5,
+     "quote": "Security Engineer",
+     "url": "https://boards.greenhouse.io/northwind",
+     "page": "careers"
+    },
+    "compliance_roles": {
+     "value": [
+      "Security Engineer"
+     ],
+     "quote": "Security Engineer",
+     "url": "https://boards.greenhouse.io/northwind",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "GCP",
+      "Terraform"
+     ],
+     "quote": "GCP, Terraform",
+     "url": "https://boards.greenhouse.io/northwind",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://northwind.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://northwind.test/trust",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://northwind.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://boards-api.greenhouse.io/v1/boards/northwind/jobs?content=true",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    }
+   ],
+   "flags": [],
+   "fetches_used": 3,
+   "score": {
+    "total": 75,
+    "min": 75,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 25,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "qualify",
+   "short_circuit": null,
+   "site_emails": [],
+   "contact": {
+    "name": "Sam Ortiz",
+    "title": "Director of Infrastructure",
+    "rung": 2,
+    "rung_label": "IT / Infrastructure owner",
+    "quote": "Director of Infrastructure",
+    "source_url": "https://hunter.io (domain search: northwind.test)",
+    "source": "hunter",
+    "hunter_email": "sam@northwind.test",
+    "hunter_confidence": 95,
+    "hunter_status": "valid"
+   },
+   "alternates": [
+    {
+     "name": "Ana Rao",
+     "title": "VP Engineering",
+     "rung": 3,
+     "rung_label": "Technical decision-maker",
+     "quote": "VP Engineering",
+     "source_url": "https://hunter.io (domain search: northwind.test)",
+     "source": "hunter",
+     "hunter_email": "ana@northwind.test",
+     "hunter_confidence": 88,
+     "hunter_status": "accept_all"
+    }
+   ],
+   "early_stage_rule": false,
+   "people_seen": 0,
+   "contact_fetches": 2,
+   "contact_pages": [
+    {
+     "url": "https://northwind.test/team",
+     "ok": false,
+     "reason": "http_404"
+    },
+    {
+     "url": "https://northwind.test/about",
+     "ok": false,
+     "reason": "http_404"
+    }
+   ],
+   "email": {
+    "address": "sam@northwind.test",
+    "confidence": "high",
+    "method": "Hunter.io domain search (score 95, valid)",
+    "alternatives": [],
+    "verified": true
+   },
+   "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 2,
+    "calls": 2
+   },
+   "status": "not_contacted"
+  },
+  {
+   "company": "Kitepay",
+   "domain": "kitepay.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Kitepay raises $12M Series A (fictional)",
+    "url": "https://news.example/kitepay",
+    "source": "demo",
+    "date": "2026-12-13T09:00:00+00:00",
+    "round": "series a",
+    "amount": "$12M",
+    "what": "B2B invoicing and payments API",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series A",
+     "quote": "Kitepay raises $12M Series A (fictional)",
+     "url": "https://news.example/kitepay",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "Invoicing and payments API for B2B marketplaces",
+     "quote": "Invoicing and payments API for B2B marketplaces",
+     "url": "kitepay.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Invoicing and payments API for B2B marketplaces",
+     "url": "kitepay.test",
+     "page": "home"
+    },
+    "regulated_buyers": {
+     "value": [
+      "fintech"
+     ],
+     "quote": "Built for fintech platforms",
+     "url": "kitepay.test",
+     "page": "home"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "in_progress"
+      }
+     ],
+     "quote": "SOC 2 Type II audit underway; report expected in spring.",
+     "url": "https://kitepay.test/trust",
+     "page": "trust"
+    },
+    "open_roles": {
+     "value": 5,
+     "quote": "Compliance Lead",
+     "url": "https://boards.greenhouse.io/kitepay",
+     "page": "careers"
+    },
+    "compliance_roles": {
+     "value": [
+      "Compliance Lead"
+     ],
+     "quote": "Compliance Lead",
+     "url": "https://boards.greenhouse.io/kitepay",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "AWS",
+      "Kubernetes"
+     ],
+     "quote": "AWS, Kubernetes",
+     "url": "https://boards.greenhouse.io/kitepay",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://kitepay.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://kitepay.test/trust",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://kitepay.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://boards-api.greenhouse.io/v1/boards/kitepay/jobs?content=true",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    }
+   ],
+   "flags": [],
+   "fetches_used": 3,
+   "score": {
+    "total": 75,
+    "min": 75,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 25,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "qualify",
+   "short_circuit": null,
+   "site_emails": [],
+   "contact": {
+    "name": "Priya Nair",
+    "title": "Head of Compliance",
+    "rung": 1,
+    "rung_label": "Security / Compliance owner",
+    "quote": "Head of Compliance",
+    "source_url": "https://hunter.io (domain search: kitepay.test)",
+    "source": "hunter",
+    "hunter_email": "priya.nair@kitepay.test",
+    "hunter_confidence": 95,
+    "hunter_status": "valid"
+   },
+   "alternates": [],
+   "early_stage_rule": false,
+   "people_seen": 0,
+   "contact_fetches": 2,
+   "contact_pages": [
+    {
+     "url": "https://kitepay.test/team",
+     "ok": false,
+     "reason": "http_404"
+    },
+    {
+     "url": "https://kitepay.test/about",
+     "ok": false,
+     "reason": "http_404"
+    }
+   ],
+   "email": {
+    "address": "priya.nair@kitepay.test",
+    "confidence": "high",
+    "method": "Hunter.io domain search (score 95, valid)",
+    "alternatives": [],
+    "verified": true
+   },
+   "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 1,
+    "calls": 3
+   },
+   "status": "not_contacted"
+  },
+  {
+   "company": "Medisync",
+   "domain": "medisync.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Medisync raises $8M Series A (fictional)",
+    "url": "https://news.example/medisync",
+    "source": "demo",
+    "date": "2026-12-12T09:00:00+00:00",
+    "round": "series a",
+    "amount": "$8M",
+    "what": "clinic scheduling software",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series A",
+     "quote": "Medisync raises $8M Series A (fictional)",
+     "url": "https://news.example/medisync",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "Scheduling software for clinic networks",
+     "quote": "Scheduling software for clinic networks",
+     "url": "medisync.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Scheduling software for clinic networks",
+     "url": "medisync.test",
+     "page": "home"
+    },
+    "regulated_buyers": {
+     "value": [
+      "healthcare"
+     ],
+     "quote": "Trusted by healthcare groups",
+     "url": "medisync.test",
+     "page": "home"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "in_progress"
+      }
+     ],
+     "quote": "We are preparing for our first SOC 2 audit.",
+     "url": "https://medisync.test/trust",
+     "page": "trust"
+    },
+    "open_roles": {
+     "value": 5,
+     "quote": "Information Security Manager",
+     "url": "https://boards.greenhouse.io/medisync",
+     "page": "careers"
+    },
+    "compliance_roles": {
+     "value": [
+      "Information Security Manager"
+     ],
+     "quote": "Information Security Manager",
+     "url": "https://boards.greenhouse.io/medisync",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "Azure"
+     ],
+     "quote": "Azure",
+     "url": "https://boards.greenhouse.io/medisync",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://medisync.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://medisync.test/trust",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://medisync.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://boards-api.greenhouse.io/v1/boards/medisync/jobs?content=true",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    }
+   ],
+   "flags": [],
+   "fetches_used": 3,
+   "score": {
+    "total": 75,
+    "min": 75,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 25,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "qualify",
+   "short_circuit": null,
+   "site_emails": [],
+   "contact": {
+    "name": "Dan Cole",
+    "title": "CISO",
+    "rung": 1,
+    "rung_label": "Security / Compliance owner",
+    "quote": "CISO",
+    "source_url": "https://hunter.io (domain search: medisync.test)",
+    "source": "hunter",
+    "hunter_email": "dan.cole@medisync.test",
+    "hunter_confidence": 95,
+    "hunter_status": "valid"
+   },
+   "alternates": [],
+   "early_stage_rule": false,
+   "people_seen": 0,
+   "contact_fetches": 2,
+   "contact_pages": [
+    {
+     "url": "https://medisync.test/team",
+     "ok": false,
+     "reason": "http_404"
+    },
+    {
+     "url": "https://medisync.test/about",
+     "ok": false,
+     "reason": "http_404"
+    }
+   ],
+   "email": {
+    "address": "dan.cole@medisync.test",
+    "confidence": "high",
+    "method": "Hunter.io domain search (score 95, valid)",
+    "alternatives": [],
+    "verified": true
+   },
+   "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 1,
+    "calls": 4
+   },
+   "status": "not_contacted"
+  },
+  {
+   "company": "Cobalt HR",
+   "domain": "cobalthr.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Cobalt HR raises $18M Series B (fictional)",
+    "url": "https://news.example/cobalt hr",
+    "source": "demo",
+    "date": "2026-12-11T09:00:00+00:00",
+    "round": "series b",
+    "amount": "$18M",
+    "what": "background checks for hiring teams",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series B",
+     "quote": "Cobalt HR raises $18M Series B (fictional)",
+     "url": "https://news.example/cobalt hr",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "Background checks for enterprise hiring teams",
+     "quote": "Background checks for enterprise hiring teams",
+     "url": "cobalthr.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Background checks for enterprise hiring teams",
+     "url": "cobalthr.test",
+     "page": "home"
+    },
+    "regulated_buyers": {
+     "value": [
+      "government"
+     ],
+     "quote": "Used by government agencies",
+     "url": "cobalthr.test",
+     "page": "home"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "in_progress"
+      }
+     ],
+     "quote": "ISO 27001 certification is in progress.",
+     "url": "https://cobalthr.test/trust",
+     "page": "trust"
+    },
+    "open_roles": {
+     "value": 5,
+     "quote": "GRC Analyst",
+     "url": "https://boards.greenhouse.io/cobalthr",
+     "page": "careers"
+    },
+    "compliance_roles": {
+     "value": [
+      "GRC Analyst"
+     ],
+     "quote": "GRC Analyst",
+     "url": "https://boards.greenhouse.io/cobalthr",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "AWS"
+     ],
+     "quote": "AWS",
+     "url": "https://boards.greenhouse.io/cobalthr",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://cobalthr.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://cobalthr.test/trust",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://cobalthr.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://boards-api.greenhouse.io/v1/boards/cobalthr/jobs?content=true",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    }
+   ],
+   "flags": [],
+   "fetches_used": 3,
+   "score": {
+    "total": 75,
+    "min": 75,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 25,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "qualify",
+   "short_circuit": null,
+   "site_emails": [],
+   "contact": {
+    "name": "Ines Vidal",
+    "title": "CTO",
+    "rung": 3,
+    "rung_label": "Technical decision-maker",
+    "quote": "CTO",
+    "source_url": "https://hunter.io (domain search: cobalthr.test)",
+    "source": "hunter",
+    "hunter_email": "ines@cobalthr.test",
+    "hunter_confidence": 91,
+    "hunter_status": "valid"
+   },
+   "alternates": [],
+   "early_stage_rule": false,
+   "people_seen": 0,
+   "contact_fetches": 2,
+   "contact_pages": [
+    {
+     "url": "https://cobalthr.test/team",
+     "ok": false,
+     "reason": "http_404"
+    },
+    {
+     "url": "https://cobalthr.test/about",
+     "ok": false,
+     "reason": "http_404"
+    }
+   ],
+   "email": {
+    "address": "ines@cobalthr.test",
+    "confidence": "high",
+    "method": "Hunter.io domain search (score 91, valid)",
+    "alternatives": [],
+    "verified": true
+   },
+   "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 1,
+    "calls": 5
+   },
    "status": "not_contacted"
   },
   {
@@ -380,10 +1252,10 @@
     "headline": "Brightdesk raises $9M Series A (fictional)",
     "url": "https://news.example/brightdesk",
     "source": "demo",
-    "date": "2026-12-12T09:00:00+00:00",
+    "date": "2026-12-10T09:00:00+00:00",
     "round": "series a",
     "amount": "$9M",
-    "what": "fictional company for the demo",
+    "what": "helpdesk software",
     "feed": "demo"
    },
    "fields": {
@@ -532,7 +1404,10 @@
     "quote": "Lea Brandt (CTO)",
     "source_url": "https://brightdesk.test/about",
     "rung": 3,
-    "rung_label": "Technical decision-maker"
+    "rung_label": "Technical decision-maker",
+    "hunter_email": "lea@brightdesk.test",
+    "hunter_confidence": 78,
+    "hunter_status": "accept_all"
    },
    "alternates": [
     {
@@ -556,16 +1431,17 @@
    ],
    "email": {
     "address": "lea@brightdesk.test",
-    "confidence": "low",
-    "method": "unverified guess (most common startup pattern)",
-    "alternatives": [
-     "lea.brandt@brightdesk.test",
-     "leabrandt@brightdesk.test",
-     "lbrandt@brightdesk.test"
-    ],
-    "role_inbox": null
+    "confidence": "medium",
+    "method": "Hunter.io domain search (score 78, accept_all)",
+    "alternatives": [],
+    "verified": false
    },
    "needs_human": false,
+   "hunter": {
+    "used": true,
+    "people_found": 1,
+    "calls": 6
+   },
    "status": "not_contacted"
   },
   {
@@ -579,7 +1455,7 @@
     "date": "2024-06-01T09:00:00+00:00",
     "round": "series a",
     "amount": "$5M",
-    "what": "fictional company for the demo",
+    "what": "delivery route planning",
     "feed": "demo"
    },
    "fields": {
@@ -706,10 +1582,10 @@
     "headline": "Pawpal raises $6M Series A (fictional)",
     "url": "https://news.example/pawpal",
     "source": "demo",
-    "date": "2026-12-11T09:00:00+00:00",
+    "date": "2026-12-09T09:00:00+00:00",
     "round": "series a",
     "amount": "$6M",
-    "what": "fictional company for the demo",
+    "what": "pet care app",
     "feed": "demo"
    },
    "fields": {
@@ -727,7 +1603,7 @@
     },
     "sells_to_business": {
      "value": false,
-     "quote": "keeps your dog happy",
+     "quote": "The app that keeps your dog happy",
      "url": "pawpal.test",
      "page": "home"
     }
@@ -812,10 +1688,10 @@
     "headline": "Vaultline raises $45M Series C (fictional)",
     "url": "https://news.example/vaultline",
     "source": "demo",
-    "date": "2026-12-09T09:00:00+00:00",
+    "date": "2026-12-08T09:00:00+00:00",
     "round": "series c",
     "amount": "$45M",
-    "what": "fictional company for the demo",
+    "what": "virtual data rooms",
     "feed": "demo"
    },
    "fields": {
@@ -927,10 +1803,10 @@
     "headline": "Quietworks raises $20M Series B (fictional)",
     "url": "https://news.example/quietworks",
     "source": "demo",
-    "date": "2026-12-08T09:00:00+00:00",
+    "date": "2026-12-02T09:00:00+00:00",
     "round": "series b",
     "amount": "$20M",
-    "what": "fictional company for the demo",
+    "what": "workplace acoustics software",
     "feed": "demo"
    },
    "article_text": "",
@@ -954,6 +1830,35 @@
   "https://boards-api.greenhouse.io/v1/boards/ledgerly/jobs?content=true",
   "https://ledgerly.test/",
   "https://ledgerly.test/team",
+  "https://ledgerly.test/about",
+  "https://northwind.test/",
+  "https://northwind.test/trust",
+  "https://northwind.test/careers",
+  "https://boards-api.greenhouse.io/v1/boards/northwind/jobs?content=true",
+  "https://northwind.test/",
+  "https://northwind.test/team",
+  "https://northwind.test/about",
+  "https://kitepay.test/",
+  "https://kitepay.test/trust",
+  "https://kitepay.test/careers",
+  "https://boards-api.greenhouse.io/v1/boards/kitepay/jobs?content=true",
+  "https://kitepay.test/",
+  "https://kitepay.test/team",
+  "https://kitepay.test/about",
+  "https://medisync.test/",
+  "https://medisync.test/trust",
+  "https://medisync.test/careers",
+  "https://boards-api.greenhouse.io/v1/boards/medisync/jobs?content=true",
+  "https://medisync.test/",
+  "https://medisync.test/team",
+  "https://medisync.test/about",
+  "https://cobalthr.test/",
+  "https://cobalthr.test/trust",
+  "https://cobalthr.test/careers",
+  "https://boards-api.greenhouse.io/v1/boards/cobalthr/jobs?content=true",
+  "https://cobalthr.test/",
+  "https://cobalthr.test/team",
+  "https://cobalthr.test/about",
   "https://brightdesk.test/",
   "https://brightdesk.test/trust",
   "https://brightdesk.test/careers",
@@ -968,5 +1873,6 @@
   "https://shipyard.test/careers",
   "https://shipyard.test/pricing",
   "https://shipyard.test/customers"
- ]
+ ],
+ "demo_note": "Fictional companies and people. The page reader, the drafter and the Growth Lead's four edits are scripted; scoring, the review gate, the disagreement score and the learning store are the real code."
 }

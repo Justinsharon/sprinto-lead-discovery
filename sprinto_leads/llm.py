@@ -38,7 +38,10 @@ class LLM:
                     raise LLMError(str(data["error"]))
                 self.calls += 1
                 self.cost_usd += float((data.get("usage") or {}).get("cost") or 0)
-                return parse_json(data["choices"][0]["message"]["content"])
+                content = data["choices"][0]["message"].get("content")
+                if not isinstance(content, str) or not content.strip():
+                    raise LLMError("empty model reply")
+                return parse_json(content)
             except (requests.RequestException, LLMError, ValueError, KeyError) as e:
                 last = e
                 time.sleep(2 * (attempt + 1))

@@ -9,8 +9,8 @@
 | **Context** | The three rubrics and the evidence map (`sprinto_leads/evidence_map.py`, `config.py`) |
 | **Processing (code)** | Feed parsing, Rubric 1 filter, robots.txt, fetching, HTML cleaning, quote checks, "is this field filled?", scoring, ladder mapping, email patterns, fetch budget |
 | **AI (judgment)** | Headline triage, reading a page into named fields, listing people and titles |
-| **Output** | `data/leads.json` → dashboard: verdict, score, decision-maker, email, evidence |
-| **Human step** | Review band (40–69), every flag, unresolved websites, "nobody on the ladder", and every email before it is sent |
+| **Output** | `data/leads.json`, `drafts.json`, `feedback.json` → dashboard: verdict, score, POC, email, draft, learning curve |
+| **Human step** | Review band (40–69), every flag, unresolved websites, "nobody on the ladder", and approve / edit / reject on every draft. Nothing is sent. |
 | **When it breaks** | Each fetch failure is recorded with a reason (404, robots, bot challenge, JavaScript-only page); one bad site never stops the run |
 
 ## The evidence map
@@ -62,3 +62,23 @@ B2B unknown → at most "review". Certification unknown → treated as not certi
   confirmed by the company's homepage naming it; otherwise the row is left for a human.
 - Pages that need JavaScript to render are flagged, not read.
 - No email verification service is wired in (no Hunter/Apollo key); there is no SMTP or MX check.
+
+## The feedback loop (Session 3, Knowledge Base section 5)
+
+| Step | Here |
+|---|---|
+| Act | `drafts.write_draft`: fixed rules + verified facts + learned lessons in a separate section |
+| Signal | approve as-is / edit and approve / reject with reason (`review.Reviewer.review`) |
+| Capture | exact before and after text, action, reason, ladder rung, round, draft and lessons version |
+| Store | `data/feedback.json`: records and lessons (rule, part of the email, support count, source reviews) |
+| Retrieve | top 6 lessons by support, plus 2 before/after examples (same ladder rung first, then most recent) |
+| Apply | every unreviewed draft is rewritten after each review; the dashboard shows which lessons it used |
+
+**Disagreement** = 0 for an unchanged approval, 100 for a rejection, otherwise word-level edit distance
+between the AI draft and the approved text ÷ the longer of the two × 100. Saving with no changes counts as
+an approval. **Personalization** = verified evidence facts the draft uses (term match in code) ÷ 3, capped at 100.
+An unchanged approval adds support to the lessons that draft used.
+
+Known limits: lessons are merged by the model, not embedded or deduplicated by similarity; retrieval is
+a structured filter, not semantic search; the chart has one point per review, so it is noisy until a few
+weeks of reviews accumulate.

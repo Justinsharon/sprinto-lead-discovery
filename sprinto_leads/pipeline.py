@@ -1,14 +1,18 @@
 """Trigger -> Input -> Processing/AI -> Output. Writes data/leads.json for the dashboard."""
 import json
 import time
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config
 from .contacts import find_contact
-from .discovery import read_feeds, resolve, rubric1, triage, update_pool
+from .discovery import read_feeds, registrable, resolve, rubric1, triage, update_pool
 from .evidence_map import ROWS
 from .fetch import Fetcher
+from .feedback import Store
+from .hunter import Hunter, enrich
+from .review import DraftBook, draft_pending
 from .llm import LLM
 from .research import research
 
@@ -27,8 +31,10 @@ def discover_only(out_dir: Path, days: int) -> int:
 
 
 def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None = None,
-        fetcher=None, llm=None, targets: list[dict] | None = None, extra: dict | None = None) -> Path:
+        fetcher=None, llm=None, targets: list[dict] | None = None, extra: dict | None = None,
+        hunter=None) -> Path:
     fetcher, llm = fetcher or Fetcher(), llm or LLM()
+    hunter = hunter or Hunter()
     started = datetime.now(timezone.utc)
     discovery = {"mode": "domains" if domains else "funding_feeds"}
 
@@ -36,8 +42,12 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         discovery.update(extra or {})
         rubric1_dropped = []
     elif domains:
-        targets = [{"company": d.split(".")[0].title(), "domain": d.lower().removeprefix("www."),
-                    "domain_source": "given in the input list", "news": {}, "article_text": ""} for d in domains]
+        targets = []
+        for d in domains:
+            host = urlparse(d if "//" in d else "//" + d).netloc
+            dom = registrable(host) if host else ""
+            targets.append({"company": dom.split(".")[0].title() if dom else d, "domain": dom or None,
+                            "domain_source": "given in the input list", "news": {}, "article_text": ""})
         rubric1_dropped = []
     else:
         fresh = read_feeds(fetcher, days)
@@ -70,7 +80,11 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
             try:
                 lead.update(find_contact(lead, fetcher, llm))
             except Exception as e:
-                lead.update(contact=None, needs_human=True, email=None, contact_error=str(e))
+                lead.update(contact=None, alternates=[], needs_human=True, email=None, contact_error=str(e))
+            got = enrich(lead, hunter)          # Hunter.io: more people, verified work emails
+            lead.update(got)
+            if not got["hunter"]["used"]:
+                lead.setdefault("flags", []).append(f"Hunter.io not used: {got['hunter']['note']}")
         lead["status"] = "not_contacted"
         lead.pop("article_text", None)
         log(f"  -> {lead['verdict']} {(lead.get('score') or {}).get('total', '')} "
@@ -86,6 +100,7 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         "limits": {"research_fetches": config.MAX_RESEARCH_FETCHES, "contact_fetches": config.MAX_CONTACT_FETCHES,
                    "qualify_at": config.QUALIFY_AT, "review_at": config.REVIEW_AT,
                    "news_window_days": days, "max_companies": max_companies},
+        "hunter": {"calls": hunter.calls, "max_calls": hunter.max_calls, "note": hunter.disabled_reason},
         "llm": {"calls": llm.calls, "cost_usd": round(llm.cost_usd, 4),
                 "models": [config.MODEL_FAST, config.MODEL_SMART]},
         "evidence_map": [r.__dict__ for r in ROWS],
@@ -102,5 +117,11 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     path.write_text(text)
     if not (extra or {}).get("demo"):
         (out_dir / "runs" / f"{started:%Y%m%d-%H%M%S}.json").write_text(text)
-    log(f"wrote {path}  ({len(leads)} companies, {llm.calls} LLM calls, ${llm.cost_usd:.3f})")
+    log(f"wrote {path}  ({len(leads)} companies, {llm.calls} LLM calls, ${llm.cost_usd:.3f}, "
+        f"{hunter.calls} Hunter calls)")
+    # Act: first drafts for every lead with a contact, using everything learned so far
+    store = Store(out_dir / "feedback.json")
+    n = draft_pending(leads, DraftBook(out_dir / "drafts.json"),
+                      store, llm, log)
+    log(f"{n} drafts waiting for review (nothing is sent)")
     return path

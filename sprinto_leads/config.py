@@ -18,7 +18,7 @@ FEEDS = {
 NEWS_WINDOW_DAYS = int(os.environ.get("LEADS_NEWS_WINDOW_DAYS", "30"))   # how far back to read news
 FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
 ALLOWED_ROUNDS = {"series a", "series b", "series c"}
-MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "15"))          # a Monday list is 8-15
+MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "13"))          # shortlist: 12-13 a week
 
 # --- Scraping loop (Evidence Map) ----------------------------------------------
 MAX_RESEARCH_FETCHES = 4      # worst case: 4 fetches beyond the homepage
@@ -34,3 +34,12 @@ REVIEW_AT = 40
 
 # --- Contact (Rubric 3) ----------------------------------------------------------
 EARLY_STAGE_HEADCOUNT = 50
+
+# --- Hunter.io (contact emails) -------------------------------------------------
+HUNTER_MAX_CALLS = int(os.environ.get("LEADS_HUNTER_MAX_CALLS", "26"))   # 2 per shortlisted company at most
+
+# --- Drafts and the feedback loop -------------------------------------------------
+LESSONS_IN_PROMPT = 6       # top lessons applied to each new draft
+EXAMPLES_IN_PROMPT = 2      # before/after examples applied to each new draft
+MAX_LESSONS = 15            # memory cap; weakest lessons fall off
+PERSONAL_FACTS_TARGET = 3   # a draft that uses 3+ verified facts about the company scores 100

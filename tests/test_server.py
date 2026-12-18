@@ -1,0 +1,55 @@
+import json
+import shutil
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+from examples.make_demo import DemoLLM, scripted_email
+from sprinto_leads import server
+
+EX = Path(__file__).resolve().parent.parent / "examples"
+
+
+def call(port, path, body=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method="POST" if body is not None else "GET",
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_review_over_http_learns_and_redrafts(tmp_path):
+    # a live data dir: the demo's leads, with only first drafts (no reviews yet)
+    shutil.copy(EX / "demo_leads.json", tmp_path / "leads.json")
+    drafts = json.loads((EX / "drafts.json").read_text())
+    for d in drafts.values():
+        d.update(status="pending", versions=d["versions"][:1])
+        d.pop("review_id", None); d.pop("final", None)
+    (tmp_path / "drafts.json").write_text(json.dumps(drafts))
+    port = 8791
+    threading.Thread(target=server.serve, args=(port, tmp_path, DemoLLM()), daemon=True).start()
+    time.sleep(0.5)
+
+    code, st = call(port, "/api/state")
+    assert code == 200 and not st["read_only"] and st["feedback"]["version"] == 0
+    mine = scripted_email("ledgerly.test", "Ledgerly", "Mira", level=3, ideal=True)
+    code, res = call(port, "/api/review", {"lead_id": "ledgerly.test", "action": "edit", **mine})
+    assert code == 200 and res["record"]["disagreement"] > 30
+    code, res = call(port, "/api/review", {"lead_id": "ledgerly.test", "action": "approve"})
+    assert code == 400 and "already reviewed" in res["error"]          # one review per draft
+
+    for _ in range(50):                                                 # worker: learn, then redraft the rest
+        st = call(port, "/api/state")[1]
+        if st["feedback"]["version"] == 1 and st["drafts"]["northwind.test"]["versions"][-1]["lessons_version"] == 1:
+            break
+        time.sleep(0.1)
+    assert st["feedback"]["lessons"], "a lesson was learned"
+    assert st["drafts"]["northwind.test"]["versions"][-1]["lessons_version"] == 1
+    assert st["drafts"]["ledgerly.test"]["status"] == "edited"
+    assert len(st["series"]) == 1
+    assert call(port, "/api/review", {"lead_id": "nope.test", "action": "approve"})[0] == 400
+    assert (tmp_path / "feedback.json").exists()

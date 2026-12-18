@@ -46,8 +46,43 @@ def validate(raw: dict, wanted: list, page: Clean, url: str, page_type: str) -> 
             value = to_int(value)
             if value is None:
                 continue
+        if key == "certifications":
+            value = certs(value, quote)
+            if not value:
+                rejected.append({"field": key, "value": item.get("value"), "quote": quote, "url": url,
+                                 "why": "quote does not name a certification"})
+                continue
+        elif key in LIST_FIELDS:
+            value = [str(v) for v in (value if isinstance(value, list) else [value]) if v not in (None, "")]
+            if not value:
+                continue
         kept[key] = {"value": value, "quote": quote, "url": url, "page": page_type}
     return kept, rejected
+
+
+LIST_FIELDS = {"enterprise_customers", "security_features", "compliance_roles", "regulated_buyers", "cloud_stack"}
+CERT_RE = re.compile(r"soc ?[12]|iso[ /-]?27001|iso[ /-]?27701|iso[ /-]?42001|hipaa|pci[ -]?dss|gdpr|fedramp|hitrust", re.I)
+HELD_RE = re.compile(r"\b(certified|compliant|attested|audited|accredited|achieved|holds?|type (ii|2) report)\b", re.I)
+PURSUING_RE = re.compile(r"in progress|underway|pursuing|working (towards|toward|on)|expected|planned|preparing", re.I)
+
+
+def certs(value, quote: str) -> list[dict]:
+    """Keep only certifications the quote really names. 'certified' must be backed by a held-status
+    word and no 'in progress' wording, or it is downgraded to 'in_progress'/'mentioned'."""
+    if not CERT_RE.search(quote or ""):
+        return []
+    items = value if isinstance(value, list) else [value]
+    out = []
+    for c in items:
+        if isinstance(c, str):
+            c = {"name": c, "status": "mentioned"}
+        if not isinstance(c, dict) or not c.get("name"):
+            continue
+        status = str(c.get("status") or "mentioned").lower()
+        if status == "certified" and (not HELD_RE.search(quote) or PURSUING_RE.search(quote)):
+            status = "in_progress" if PURSUING_RE.search(quote) else "mentioned"
+        out.append({"name": str(c["name"]), "status": status})
+    return out
 
 
 def to_int(v):

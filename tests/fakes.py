@@ -39,3 +39,26 @@ def html(body: str, footer: str = "", links: list = ()) -> str:
 
 def q(value, quote):
     return {"value": value, "quote": quote}
+
+
+class FakeHunter:
+    """Scripted Hunter.io: {domain: [people]} with emails, positions and verification."""
+    def __init__(self, people: dict):
+        self.people, self.calls, self.max_calls, self.disabled_reason = people, 0, 26, ""
+
+    def domain_people(self, domain):
+        from sprinto_leads.contacts import rung_of
+        self.calls += 1
+        out = []
+        for p in self.people.get(domain, []):
+            r = rung_of(p["position"])
+            out.append({"name": p["name"], "title": p["position"], "rung": r[0] if r else None,
+                        "rung_label": r[1] if r else "below the ladder", "quote": p["position"],
+                        "source_url": f"https://hunter.io (domain search: {domain})", "source": "hunter",
+                        "hunter_email": p["email"], "hunter_confidence": p.get("confidence", 95),
+                        "hunter_status": p.get("status", "valid")})
+        return out
+
+    def find(self, domain, first, last):
+        self.calls += 1
+        return {"email": f"{first.lower()}@{domain}", "score": 72, "status": "accept_all", "position": None}
