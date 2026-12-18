@@ -1,0 +1,6 @@
+# Run output holds names and emails of real people. Keep it out of this public repo.
+data/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/

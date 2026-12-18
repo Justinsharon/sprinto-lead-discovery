@@ -1,0 +1,972 @@
+{
+ "demo": true,
+ "generated_at": "2026-12-18T11:51:18.468770+00:00",
+ "duration_s": 0,
+ "discovery": {
+  "mode": "funding_feeds",
+  "demo": true,
+  "headlines": 42,
+  "passed_rubric1": 6
+ },
+ "limits": {
+  "research_fetches": 4,
+  "contact_fetches": 3,
+  "qualify_at": 70,
+  "review_at": 40,
+  "news_window_days": 30,
+  "max_companies": 15
+ },
+ "llm": {
+  "calls": 10,
+  "cost_usd": 0.0,
+  "models": [
+   "anthropic/claude-haiku-5.5",
+   "anthropic/claude-sonnet-5.5"
+  ]
+ },
+ "evidence_map": [
+  {
+   "key": "certified",
+   "question": "Already certified?",
+   "kind": "gate",
+   "fact": "a named certification, or a trust page",
+   "pages": [
+    "home",
+    "trust"
+   ],
+   "sufficient_when": "any certification with status 'certified' is quoted from the site",
+   "limit": 1,
+   "if_unanswered": "treat as not certified, flag it",
+   "short_circuit": "YES: disqualify and stop",
+   "points": 0
+  },
+  {
+   "key": "b2b",
+   "question": "B2B SaaS?",
+   "kind": "gate",
+   "fact": "a product description naming a business buyer",
+   "pages": [
+    "home",
+    "product"
+   ],
+   "sufficient_when": "sells_to_business is filled",
+   "limit": 1,
+   "if_unanswered": "manual_review",
+   "short_circuit": "NO: disqualify and stop",
+   "points": 0
+  },
+  {
+   "key": "stage",
+   "question": "Right stage?",
+   "kind": "gate",
+   "fact": "funding stage, open-role count, enterprise tier",
+   "pages": [
+    "news",
+    "careers",
+    "pricing"
+   ],
+   "sufficient_when": "funding stage named, or 5+ open roles, or an enterprise tier",
+   "limit": 2,
+   "if_unanswered": "qualify at lower rank, flagged",
+   "short_circuit": "none",
+   "points": 0
+  },
+  {
+   "key": "enterprise_pressure",
+   "question": "Enterprise buyer pressure",
+   "kind": "signal",
+   "fact": "enterprise plan, enterprise logos, or SSO/SAML/audit-log features",
+   "pages": [
+    "home",
+    "pricing",
+    "customers"
+   ],
+   "sufficient_when": "enterprise_tier, enterprise_customers or security_features is filled",
+   "limit": 2,
+   "if_unanswered": "0 points",
+   "short_circuit": "none",
+   "points": 25
+  },
+  {
+   "key": "compliance_intent",
+   "question": "Active compliance intent",
+   "kind": "signal",
+   "fact": "compliance / security hiring, or a certification in progress",
+   "pages": [
+    "careers",
+    "trust"
+   ],
+   "sufficient_when": "compliance_roles filled, or a certification with status 'in_progress'",
+   "limit": 1,
+   "if_unanswered": "0 points",
+   "short_circuit": "none",
+   "points": 25
+  },
+  {
+   "key": "growth",
+   "question": "Growth momentum",
+   "kind": "signal",
+   "fact": "funding in the last 18 months, or 5+ open roles",
+   "pages": [
+    "news",
+    "careers"
+   ],
+   "sufficient_when": "funding date within 18 months, or open_roles >= 5",
+   "limit": 1,
+   "if_unanswered": "0 points",
+   "short_circuit": "none",
+   "points": 15
+  },
+  {
+   "key": "cert_gap",
+   "question": "Certification gap",
+   "kind": "signal",
+   "fact": "no certification held",
+   "pages": [
+    "home",
+    "trust"
+   ],
+   "sufficient_when": "the trust/security page or homepage was read and no held certification found",
+   "limit": 1,
+   "if_unanswered": "award, flagged as unverified",
+   "short_circuit": "none",
+   "points": 15
+  },
+  {
+   "key": "regulated",
+   "question": "Security-sensitive buyers",
+   "kind": "signal",
+   "fact": "customers in fintech, health, government",
+   "pages": [
+    "home",
+    "customers"
+   ],
+   "sufficient_when": "regulated_buyers is filled",
+   "limit": 1,
+   "if_unanswered": "0 points",
+   "short_circuit": "none",
+   "points": 10
+  },
+  {
+   "key": "cloud",
+   "question": "Cloud-native stack",
+   "kind": "signal",
+   "fact": "AWS / GCP / Azure / Kubernetes named",
+   "pages": [
+    "home",
+    "careers"
+   ],
+   "sufficient_when": "cloud_stack is filled",
+   "limit": 1,
+   "if_unanswered": "0 points",
+   "short_circuit": "none",
+   "points": 10
+  }
+ ],
+ "leads": [
+  {
+   "company": "Ledgerly",
+   "domain": "ledgerly.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Ledgerly raises $30M Series B (fictional)",
+    "url": "https://news.example/ledgerly",
+    "source": "demo",
+    "date": "2026-12-15T09:00:00+00:00",
+    "round": "series b",
+    "amount": "$30M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series B",
+     "quote": "Ledgerly raises $30M Series B (fictional)",
+     "url": "https://news.example/ledgerly",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "mid-market finance teams",
+     "quote": "mid-market finance teams",
+     "url": "ledgerly.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Spend management for mid-market finance teams",
+     "url": "ledgerly.test",
+     "page": "home"
+    },
+    "regulated_buyers": {
+     "value": [
+      "banking",
+      "insurance"
+     ],
+     "quote": "Trusted by banks and insurers",
+     "url": "ledgerly.test",
+     "page": "home"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "in_progress"
+      }
+     ],
+     "quote": "SOC 2 Type II audit is in progress",
+     "url": "https://ledgerly.test/trust",
+     "page": "trust"
+    },
+    "open_roles": {
+     "value": 6,
+     "quote": "GRC Manager",
+     "url": "https://boards.greenhouse.io/ledgerly",
+     "page": "careers"
+    },
+    "compliance_roles": {
+     "value": [
+      "GRC Manager"
+     ],
+     "quote": "GRC Manager",
+     "url": "https://boards.greenhouse.io/ledgerly",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "AWS",
+      "Kubernetes",
+      "Terraform"
+     ],
+     "quote": "AWS, Kubernetes, Terraform",
+     "url": "https://boards.greenhouse.io/ledgerly",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://ledgerly.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://ledgerly.test/trust",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://ledgerly.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://boards-api.greenhouse.io/v1/boards/ledgerly/jobs?content=true",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    }
+   ],
+   "flags": [],
+   "fetches_used": 3,
+   "score": {
+    "total": 75,
+    "min": 75,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 25,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "qualify",
+   "short_circuit": null,
+   "site_emails": [
+    "security@ledgerly.test"
+   ],
+   "contact": {
+    "name": "Mira Shah",
+    "title": "Head of Security",
+    "quote": "Mira Shah, Head of Security",
+    "source_url": "https://ledgerly.test/team",
+    "rung": 1,
+    "rung_label": "Security / Compliance owner"
+   },
+   "alternates": [
+    {
+     "name": "Ravi Kumar",
+     "title": "Co-founder and CEO",
+     "quote": "Ravi Kumar, Co-founder and CEO",
+     "source_url": "https://ledgerly.test/team",
+     "rung": 4,
+     "rung_label": "Founder / CEO"
+    }
+   ],
+   "early_stage_rule": false,
+   "people_seen": 2,
+   "contact_fetches": 1,
+   "contact_pages": [
+    {
+     "url": "https://ledgerly.test/team",
+     "ok": true,
+     "reason": ""
+    }
+   ],
+   "email": {
+    "address": "mira.shah@ledgerly.test",
+    "confidence": "medium",
+    "method": "pattern 'first.last' learned from ravi.kumar@ledgerly.test on the site",
+    "alternatives": []
+   },
+   "needs_human": false,
+   "status": "not_contacted"
+  },
+  {
+   "company": "Brightdesk",
+   "domain": "brightdesk.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Brightdesk raises $9M Series A (fictional)",
+    "url": "https://news.example/brightdesk",
+    "source": "demo",
+    "date": "2026-12-12T09:00:00+00:00",
+    "round": "series a",
+    "amount": "$9M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series A",
+     "quote": "Brightdesk raises $9M Series A (fictional)",
+     "url": "https://news.example/brightdesk",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "B2B support teams",
+     "quote": "B2B support teams",
+     "url": "brightdesk.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Helpdesk software for B2B support teams",
+     "url": "brightdesk.test",
+     "page": "home"
+    },
+    "headcount": {
+     "value": 35,
+     "quote": "A team of 35 people",
+     "url": "brightdesk.test",
+     "page": "home"
+    },
+    "open_roles": {
+     "value": 3,
+     "quote": "Frontend Engineer",
+     "url": "https://brightdesk.test/careers",
+     "page": "careers"
+    },
+    "cloud_stack": {
+     "value": [
+      "AWS"
+     ],
+     "quote": "React, AWS",
+     "url": "https://brightdesk.test/careers",
+     "page": "careers"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://brightdesk.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://brightdesk.test/trust",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://brightdesk.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "pricing",
+     "url": "https://brightdesk.test/pricing",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    },
+    {
+     "type": "customers",
+     "url": "https://brightdesk.test/customers",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    }
+   ],
+   "flags": [
+    "no trust/security page found: treated as not certified"
+   ],
+   "fetches_used": 4,
+   "score": {
+    "total": 40,
+    "min": 40,
+    "max": 40,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 10,
+      "earned": true,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "review",
+   "short_circuit": null,
+   "site_emails": [],
+   "contact": {
+    "name": "Lea Brandt",
+    "title": "CTO",
+    "quote": "Lea Brandt (CTO)",
+    "source_url": "https://brightdesk.test/about",
+    "rung": 3,
+    "rung_label": "Technical decision-maker"
+   },
+   "alternates": [
+    {
+     "name": "Jon Park",
+     "title": "CEO",
+     "quote": "Jon Park (CEO)",
+     "source_url": "https://brightdesk.test/about",
+     "rung": 4,
+     "rung_label": "Founder / CEO"
+    }
+   ],
+   "early_stage_rule": true,
+   "people_seen": 2,
+   "contact_fetches": 1,
+   "contact_pages": [
+    {
+     "url": "https://brightdesk.test/about",
+     "ok": true,
+     "reason": ""
+    }
+   ],
+   "email": {
+    "address": "lea@brightdesk.test",
+    "confidence": "low",
+    "method": "unverified guess (most common startup pattern)",
+    "alternatives": [
+     "lea.brandt@brightdesk.test",
+     "leabrandt@brightdesk.test",
+     "lbrandt@brightdesk.test"
+    ],
+    "role_inbox": null
+   },
+   "needs_human": false,
+   "status": "not_contacted"
+  },
+  {
+   "company": "Shipyard",
+   "domain": "shipyard.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Shipyard raises $5M Series A (fictional)",
+    "url": "https://news.example/shipyard",
+    "source": "demo",
+    "date": "2024-06-01T09:00:00+00:00",
+    "round": "series a",
+    "amount": "$5M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series A",
+     "quote": "Shipyard raises $5M Series A (fictional)",
+     "url": "https://news.example/shipyard",
+     "page": "news"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Route planning for local delivery companies",
+     "url": "shipyard.test",
+     "page": "home"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://shipyard.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    },
+    {
+     "type": "trust",
+     "url": "https://shipyard.test/trust",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    },
+    {
+     "type": "careers",
+     "url": "https://shipyard.test/careers",
+     "ok": true,
+     "reason": "",
+     "counted": true
+    },
+    {
+     "type": "pricing",
+     "url": "https://shipyard.test/pricing",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    },
+    {
+     "type": "customers",
+     "url": "https://shipyard.test/customers",
+     "ok": false,
+     "reason": "http_404",
+     "counted": true
+    }
+   ],
+   "flags": [
+    "no trust/security page found: treated as not certified"
+   ],
+   "fetches_used": 4,
+   "score": {
+    "total": 15,
+    "min": 15,
+    "max": 15,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     }
+    ]
+   },
+   "verdict": "drop",
+   "short_circuit": null,
+   "site_emails": [],
+   "status": "not_contacted"
+  },
+  {
+   "company": "Pawpal",
+   "domain": "pawpal.test",
+   "domain_source": "model guess, confirmed by the homepage naming the company",
+   "news": {
+    "headline": "Pawpal raises $6M Series A (fictional)",
+    "url": "https://news.example/pawpal",
+    "source": "demo",
+    "date": "2026-12-11T09:00:00+00:00",
+    "round": "series a",
+    "amount": "$6M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series A",
+     "quote": "Pawpal raises $6M Series A (fictional)",
+     "url": "https://news.example/pawpal",
+     "page": "news"
+    },
+    "buyer": {
+     "value": "dog owners",
+     "quote": "keeps your dog happy",
+     "url": "pawpal.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": false,
+     "quote": "keeps your dog happy",
+     "url": "pawpal.test",
+     "page": "home"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://pawpal.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    }
+   ],
+   "flags": [],
+   "fetches_used": 0,
+   "score": {
+    "total": 30,
+    "min": 30,
+    "max": 100,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": false
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     }
+    ]
+   },
+   "verdict": "disqualified",
+   "short_circuit": "not B2B software: dog owners",
+   "site_emails": [],
+   "status": "not_contacted"
+  },
+  {
+   "company": "Vaultline",
+   "domain": "vaultline.test",
+   "domain_source": "linked from the funding article",
+   "news": {
+    "headline": "Vaultline raises $45M Series C (fictional)",
+    "url": "https://news.example/vaultline",
+    "source": "demo",
+    "date": "2026-12-09T09:00:00+00:00",
+    "round": "series c",
+    "amount": "$45M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "fields": {
+    "funding_stage": {
+     "value": "Series C",
+     "quote": "Vaultline raises $45M Series C (fictional)",
+     "url": "https://news.example/vaultline",
+     "page": "news"
+    },
+    "certifications": {
+     "value": [
+      {
+       "name": "SOC 2",
+       "status": "certified"
+      },
+      {
+       "name": "ISO 27001",
+       "status": "certified"
+      }
+     ],
+     "quote": "SOC 2 Type II certified",
+     "url": "vaultline.test",
+     "page": "home"
+    },
+    "sells_to_business": {
+     "value": true,
+     "quote": "Data rooms for dealmakers",
+     "url": "vaultline.test",
+     "page": "home"
+    }
+   },
+   "rejected": [],
+   "pages": [
+    {
+     "type": "home",
+     "url": "https://vaultline.test/",
+     "ok": true,
+     "reason": "",
+     "counted": false
+    }
+   ],
+   "flags": [],
+   "fetches_used": 0,
+   "score": {
+    "total": 15,
+    "min": 15,
+    "max": 85,
+    "signals": [
+     {
+      "key": "enterprise_pressure",
+      "label": "Enterprise buyer pressure",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "compliance_intent",
+      "label": "Active compliance intent",
+      "max": 25,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "growth",
+      "label": "Growth momentum",
+      "max": 15,
+      "points": 15,
+      "earned": true,
+      "settled": true
+     },
+     {
+      "key": "cert_gap",
+      "label": "Certification gap",
+      "max": 15,
+      "points": 0,
+      "earned": false,
+      "settled": true
+     },
+     {
+      "key": "regulated",
+      "label": "Security-sensitive buyers",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     },
+     {
+      "key": "cloud",
+      "label": "Cloud-native stack",
+      "max": 10,
+      "points": 0,
+      "earned": false,
+      "settled": false
+     }
+    ]
+   },
+   "verdict": "disqualified",
+   "short_circuit": "already certified: SOC 2, ISO 27001",
+   "site_emails": [],
+   "status": "not_contacted"
+  },
+  {
+   "company": "Quietworks",
+   "domain": null,
+   "domain_source": null,
+   "news": {
+    "headline": "Quietworks raises $20M Series B (fictional)",
+    "url": "https://news.example/quietworks",
+    "source": "demo",
+    "date": "2026-12-08T09:00:00+00:00",
+    "round": "series b",
+    "amount": "$20M",
+    "what": "fictional company for the demo",
+    "feed": "demo"
+   },
+   "article_text": "",
+   "verdict": "unresolved",
+   "short_circuit": "company website not found",
+   "flags": [
+    "add the domain by hand and re-run with --domains"
+   ],
+   "fields": {},
+   "pages": [],
+   "rejected": [],
+   "fetches_used": 0,
+   "score": null
+  }
+ ],
+ "rubric1_dropped": [],
+ "fetch_log": [
+  "https://ledgerly.test/",
+  "https://ledgerly.test/trust",
+  "https://ledgerly.test/careers",
+  "https://boards-api.greenhouse.io/v1/boards/ledgerly/jobs?content=true",
+  "https://ledgerly.test/",
+  "https://ledgerly.test/team",
+  "https://brightdesk.test/",
+  "https://brightdesk.test/trust",
+  "https://brightdesk.test/careers",
+  "https://brightdesk.test/pricing",
+  "https://brightdesk.test/customers",
+  "https://brightdesk.test/",
+  "https://brightdesk.test/about",
+  "https://pawpal.test/",
+  "https://vaultline.test/",
+  "https://shipyard.test/",
+  "https://shipyard.test/trust",
+  "https://shipyard.test/careers",
+  "https://shipyard.test/pricing",
+  "https://shipyard.test/customers"
+ ]
+}

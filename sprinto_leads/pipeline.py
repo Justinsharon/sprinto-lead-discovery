@@ -1,0 +1,106 @@
+"""Trigger -> Input -> Processing/AI -> Output. Writes data/leads.json for the dashboard."""
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import config
+from .contacts import find_contact
+from .discovery import read_feeds, resolve, rubric1, triage, update_pool
+from .evidence_map import ROWS
+from .fetch import Fetcher
+from .llm import LLM
+from .research import research
+
+ORDER = {"qualify": 0, "review": 1, "drop": 2, "disqualified": 3, "unresolved": 4}
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def discover_only(out_dir: Path, days: int) -> int:
+    """Daily job: bank today's headlines so the Monday run sees the whole week."""
+    pool = update_pool(out_dir / "headline_pool.json", read_feeds(Fetcher(), days), days)
+    log(f"headline pool: {len(pool)} headlines from the last {days} days")
+    return len(pool)
+
+
+def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None = None,
+        fetcher=None, llm=None, targets: list[dict] | None = None, extra: dict | None = None) -> Path:
+    fetcher, llm = fetcher or Fetcher(), llm or LLM()
+    started = datetime.now(timezone.utc)
+    discovery = {"mode": "domains" if domains else "funding_feeds"}
+
+    if targets is not None:   # injected (tests, demo)
+        discovery.update(extra or {})
+        rubric1_dropped = []
+    elif domains:
+        targets = [{"company": d.split(".")[0].title(), "domain": d.lower().removeprefix("www."),
+                    "domain_source": "given in the input list", "news": {}, "article_text": ""} for d in domains]
+        rubric1_dropped = []
+    else:
+        fresh = read_feeds(fetcher, days)
+        items = update_pool(out_dir / "headline_pool.json", fresh, days)
+        log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days")
+        rows = triage(items, llm)
+        kept, rubric1_dropped = rubric1(rows)
+        log(f"rubric 1: {len(kept)} Series A-C B2B software companies, {len(rubric1_dropped)} headlines dropped")
+        discovery.update(headlines=len(items), passed_rubric1=len(kept))
+        targets = []
+        for row in kept[:max_companies]:
+            t = resolve(row, fetcher, llm)
+            log(f"  {t['company']}: domain {t['domain'] or 'NOT FOUND'}")
+            targets.append(t)
+
+    leads = []
+    for t in targets[:max_companies]:
+        if not t["domain"]:
+            leads.append({**t, "verdict": "unresolved", "short_circuit": "company website not found",
+                          "flags": ["add the domain by hand and re-run with --domains"], "fields": {}, "pages": [],
+                          "rejected": [], "fetches_used": 0, "score": None})
+            continue
+        log(f"researching {t['company']} ({t['domain']})")
+        try:
+            lead = research(t, fetcher, llm)
+        except Exception as e:  # one bad site must not stop the Monday list
+            lead = {**t, "verdict": "unresolved", "short_circuit": f"error: {e}", "flags": [], "fields": {},
+                    "pages": [], "rejected": [], "fetches_used": 0, "score": None}
+        if lead["verdict"] in ("qualify", "review"):
+            try:
+                lead.update(find_contact(lead, fetcher, llm))
+            except Exception as e:
+                lead.update(contact=None, needs_human=True, email=None, contact_error=str(e))
+        lead["status"] = "not_contacted"
+        lead.pop("article_text", None)
+        log(f"  -> {lead['verdict']} {(lead.get('score') or {}).get('total', '')} "
+            f"{(lead.get('contact') or {}).get('name', '')}")
+        leads.append(lead)
+
+    leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
+    report = {
+        **({"demo": True} if (extra or {}).get("demo") else {}),
+        "generated_at": started.isoformat(),
+        "duration_s": round((datetime.now(timezone.utc) - started).total_seconds()),
+        "discovery": discovery,
+        "limits": {"research_fetches": config.MAX_RESEARCH_FETCHES, "contact_fetches": config.MAX_CONTACT_FETCHES,
+                   "qualify_at": config.QUALIFY_AT, "review_at": config.REVIEW_AT,
+                   "news_window_days": days, "max_companies": max_companies},
+        "llm": {"calls": llm.calls, "cost_usd": round(llm.cost_usd, 4),
+                "models": [config.MODEL_FAST, config.MODEL_SMART]},
+        "evidence_map": [r.__dict__ for r in ROWS],
+        "leads": leads,
+        "rubric1_dropped": [{k: r.get(k) for k in ("headline", "company", "round", "rubric1_drop", "url")}
+                            for r in rubric1_dropped][:200],
+        "fetch_log": fetcher.log,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not (extra or {}).get("demo"):
+        (out_dir / "runs").mkdir(exist_ok=True)
+    path = out_dir / ("demo_leads.json" if (extra or {}).get("demo") else "leads.json")
+    text = json.dumps(report, indent=1, default=str)
+    path.write_text(text)
+    if not (extra or {}).get("demo"):
+        (out_dir / "runs" / f"{started:%Y%m%d-%H%M%S}.json").write_text(text)
+    log(f"wrote {path}  ({len(leads)} companies, {llm.calls} LLM calls, ${llm.cost_usd:.3f})")
+    return path

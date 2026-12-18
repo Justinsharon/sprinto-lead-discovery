@@ -1,0 +1,36 @@
+"""Every limit and threshold the agent obeys, in one place, so it can be defended and changed."""
+import os
+
+# --- LLM (OpenRouter, OpenAI-compatible API) ---------------------------------
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "set-by-proxy")
+MODEL_FAST = os.environ.get("LEADS_MODEL_FAST", "anthropic/claude-haiku-5.5")   # headline triage
+MODEL_SMART = os.environ.get("LEADS_MODEL_SMART", "anthropic/claude-sonnet-5.5")  # page extraction
+
+# --- Discovery (Rubric 1) -----------------------------------------------------
+# RSS feeds of funding news. Google News RSS search is NOT used: its robots.txt disallows /rss/search
+# for all bots (and names Claude's crawlers), and this agent respects robots.txt. FinSMEs is not used
+# either: it answers bots with a 403 challenge, and a challenge is a barrier to respect, not to bypass.
+FEEDS = {
+    "techcrunch": "https://techcrunch.com/category/fundraising/feed/",
+    "crunchbase_news": "https://news.crunchbase.com/feed/",
+}
+NEWS_WINDOW_DAYS = int(os.environ.get("LEADS_NEWS_WINDOW_DAYS", "30"))   # how far back to read news
+FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
+ALLOWED_ROUNDS = {"series a", "series b", "series c"}
+MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "15"))          # a Monday list is 8-15
+
+# --- Scraping loop (Evidence Map) ----------------------------------------------
+MAX_RESEARCH_FETCHES = 4      # worst case: 4 fetches beyond the homepage
+MAX_CONTACT_FETCHES = 3       # contact discovery gets its own, smaller budget
+FETCH_TIMEOUT = 15
+MAX_PAGE_BYTES = 2_000_000
+PAGE_TEXT_CHARS = 14_000      # what the model sees per page, after cleaning
+USER_AGENT = "Mozilla/5.0 (compatible; SprintoLeadResearch/0.1; public pages only)"
+
+# --- Scoring (Rubric 2) ----------------------------------------------------------
+QUALIFY_AT = 70
+REVIEW_AT = 40
+
+# --- Contact (Rubric 3) ----------------------------------------------------------
+EARLY_STAGE_HEADCOUNT = 50

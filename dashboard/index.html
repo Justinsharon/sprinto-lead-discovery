@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprinto · Lead Discovery</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --surface-2: #f0f0ee; --border: #e2e2de;
+  --text-primary: #191919; --text-secondary: #666666; --text-faint: #8a8a8a;
+  --track: #e6e6e3; --accent: #257de0;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --good-text: #006c10; --warning-text: #8a5d00; --critical-text: #b42324;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #121212; --surface-1: #191919; --surface-2: #222222; --border: #333333;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-faint: #7a7a7a;
+    --track: #2c2c2c; --accent: #338ced;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    --good-text: #4cd864; --warning-text: #fbc04a; --critical-text: #f07a7b;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #121212; --surface-1: #191919; --surface-2: #222222; --border: #333333;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --text-faint: #7a7a7a;
+  --track: #2c2c2c; --accent: #338ced;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+  --good-text: #4cd864; --warning-text: #fbc04a; --critical-text: #f07a7b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root { background: var(--surface-0); color: var(--text-primary);
+  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+header { display: flex; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--border);
+  background: var(--surface-1); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+header .meta { color: var(--text-secondary); font-size: 12.5px; }
+header .spacer { flex: 1; }
+button, .btn { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1);
+  color: var(--text-primary); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:hover, .btn:hover { background: var(--surface-2); }
+button:focus-visible, .chip:focus-visible, tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { padding: 22px 28px 60px; max-width: 1480px; margin: 0 auto; }
+.banner { background: var(--surface-1); border: 1px dashed var(--serious); color: var(--text-primary);
+  padding: 10px 14px; border-radius: 10px; margin-bottom: 18px; font-size: 13px; }
+.banner b { color: var(--critical-text); }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .s { color: var(--text-faint); font-size: 12px; }
+.controls { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 5px 12px;
+  font-size: 13px; cursor: pointer; color: var(--text-secondary); }
+.chip[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.controls input[type=search] { margin-left: auto; font: inherit; font-size: 13px; padding: 6px 10px; width: 240px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; margin: 0 0 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 550; font-size: 12px; color: var(--text-secondary); padding: 10px 14px;
+  border-bottom: 1px solid var(--border); background: var(--surface-1); white-space: nowrap; }
+td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr { cursor: pointer; } tbody tr:hover { background: var(--surface-2); }
+tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.co b { font-weight: 600; } .sub { color: var(--text-secondary); font-size: 12.5px; }
+.faint { color: var(--text-faint); font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+.badge i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border);
+  color: var(--text-secondary); white-space: nowrap; }
+.scorecell { min-width: 230px; }
+.bar { position: relative; display: flex; gap: 2px; height: 12px; width: 200px; margin-top: 4px; }
+.bar .seg { height: 100%; border-radius: 0; background: var(--track); }
+.bar .seg:first-child { border-radius: 4px 0 0 4px; } .bar .seg:last-child { border-radius: 0 4px 4px 0; }
+.bar .tick { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text-faint); }
+.scoreline { display: flex; align-items: baseline; gap: 8px; }
+.scoreline .t { font-weight: 650; font-variant-numeric: tabular-nums; }
+.email { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.copy { border: 0; background: none; padding: 0 4px; color: var(--text-faint); cursor: pointer; font-size: 12px; }
+.empty { padding: 40px; text-align: center; color: var(--text-secondary); }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--text-primary); color: var(--surface-1);
+  font-size: 12px; padding: 6px 9px; border-radius: 6px; max-width: 280px; display: none; }
+/* detail drawer */
+aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 96vw); background: var(--surface-1);
+  border-left: 1px solid var(--border); box-shadow: -12px 0 40px rgba(0,0,0,.12); transform: translateX(105%);
+  transition: transform .18s ease; z-index: 10; display: flex; flex-direction: column; }
+aside.open { transform: none; }
+aside .hd { padding: 18px 22px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: flex-start; }
+aside .hd h2 { margin: 0; font-size: 18px; } aside .bd { padding: 6px 22px 40px; overflow: auto; }
+aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin: 22px 0 8px; }
+.ev td, .ev th { padding: 8px 10px; font-size: 13px; } .ev th { background: var(--surface-2); }
+.ev .q { color: var(--text-secondary); font-style: italic; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13px; }
+.kv div:nth-child(odd) { color: var(--text-secondary); }
+.flag { padding: 6px 10px; border-radius: 8px; background: var(--surface-2); margin-bottom: 6px; font-size: 13px; }
+.flag::before { content: "⚑ "; color: var(--serious); }
+@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (forced-colors: active) { .bar .seg.on { background: CanvasText !important; } }
+</style>
+</head>
+<body class="viz-root">
+<header>
+  <h1>Sprinto · Lead Discovery</h1>
+  <span class="meta" id="meta">No run loaded</span>
+  <span class="spacer"></span>
+  <label class="btn">Load leads.json<input type="file" id="file" accept=".json" hidden></label>
+  <button id="csv" title="Export qualified and review leads">Export CSV</button>
+  <button id="theme" aria-label="Toggle dark mode">Light / Dark</button>
+</header>
+<main>
+  <div id="banner"></div>
+  <section class="tiles" id="tiles" aria-label="Run summary"></section>
+  <div class="controls" role="toolbar" aria-label="Filter by verdict">
+    <span class="chip" role="button" tabindex="0" data-f="all" aria-pressed="true">All</span>
+    <span class="chip" role="button" tabindex="0" data-f="qualify" aria-pressed="false">Qualified</span>
+    <span class="chip" role="button" tabindex="0" data-f="review" aria-pressed="false">Review</span>
+    <span class="chip" role="button" tabindex="0" data-f="out" aria-pressed="false">Dropped / disqualified</span>
+    <span class="chip" role="button" tabindex="0" data-f="unresolved" aria-pressed="false">Needs a human</span>
+    <input type="search" id="q" placeholder="Search company, contact, domain" aria-label="Search">
+  </div>
+  <div class="legend" id="legend" aria-label="Score legend"></div>
+  <div class="card"><table aria-label="Companies">
+    <thead><tr><th>Company</th><th>Verdict</th><th>ICP score (Rubric 2)</th><th>Decision-maker (Rubric 3)</th><th>Email</th><th>Fetches</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="empty">Run <code>python -m sprinto_leads run</code>, then open this page with <code>python -m sprinto_leads serve</code>, or load a leads.json file.</td></tr></tbody>
+  </table></div>
+</main>
+<aside id="drawer" aria-hidden="true" aria-label="Company detail"><div class="hd"><div style="flex:1" id="dhd"></div><button id="close" aria-label="Close">✕</button></div><div class="bd" id="dbd"></div></aside>
+<div id="tip" role="tooltip"></div>
+<script>
+const SIGNALS = [
+  ["enterprise_pressure", "Enterprise buyer pressure", "--s1"],
+  ["compliance_intent", "Active compliance intent", "--s2"],
+  ["growth", "Growth momentum", "--s3"],
+  ["cert_gap", "Certification gap", "--s4"],
+  ["regulated", "Security-sensitive buyers", "--s5"],
+  ["cloud", "Cloud-native stack", "--s6"],
+];
+const ROW_FIELDS = {
+  certified: ["certifications"], b2b: ["sells_to_business", "buyer"],
+  stage: ["funding_stage", "open_roles", "enterprise_tier", "headcount"],
+  enterprise_pressure: ["enterprise_tier", "enterprise_customers", "security_features"],
+  compliance_intent: ["compliance_roles", "certifications"], growth: ["funding_stage", "open_roles"],
+  cert_gap: ["certifications"], regulated: ["regulated_buyers"], cloud: ["cloud_stack"],
+};
+const VERDICT = {
+  qualify: ["Qualified", "--good", "--good-text"], review: ["Review", "--warning", "--warning-text"],
+  drop: ["Dropped", "--critical", "--critical-text"], disqualified: ["Disqualified", "--critical", "--critical-text"],
+  unresolved: ["Needs a human", "--serious", "--text-secondary"],
+};
+const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
+let DATA = null, FILTER = "all", SEL = null;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const v = (name) => `var(${name})`;
+const fmtVal = (x) => Array.isArray(x) ? x.map((i) => typeof i === "object" ? `${i.name}${i.status ? " (" + i.status.replace("_", " ") + ")" : ""}` : i).join(", ")
+  : typeof x === "boolean" ? (x ? "yes" : "no") : String(x);
+const date = (d) => d ? new Date(d).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+
+function badge(verdict) {
+  const [label, dot, ink] = VERDICT[verdict] || [verdict, "--text-faint", "--text-secondary"];
+  return `<span class="badge" style="color:${v(ink)}"><i style="background:${v(dot)}"></i>${label}</span>`;
+}
+
+function scoreBar(score, verdict) {
+  if (verdict === "disqualified") return `<span class="faint">not scored: stopped at a gate</span>`;
+  if (!score) return `<span class="faint">not scored</span>`;
+  const by = Object.fromEntries(score.signals.map((s) => [s.key, s]));
+  const segs = SIGNALS.map(([k, label, color]) => {
+    const s = by[k] || {max: 0, points: 0};
+    const state = s.earned ? `+${s.points}` : s.settled ? "0 · checked, not found" : "0 · not checked";
+    return `<span class="seg ${s.earned ? "on" : ""}" style="flex:${s.max} 0 0;${s.earned ? `background:${v(color)}` : ""}"
+      data-tip="${esc(label)}: ${state} of ${s.max}"></span>`;
+  }).join("");
+  const unsure = score.max > score.min ? `<span class="faint">up to ${score.max}</span>` : "";
+  return `<div class="scoreline"><span class="t">${score.total}</span><span class="faint">/ 100</span>${unsure}</div>
+    <div class="bar">${segs}<span class="tick" style="left:40%" data-tip="40: review threshold"></span>
+    <span class="tick" style="left:70%" data-tip="70: qualify threshold"></span></div>`;
+}
+
+function emailCell(e) {
+  if (!e || !e.address) return `<span class="faint">${esc(e?.method || "—")}</span>`;
+  return `<div class="email">${esc(e.address)}<button class="copy" data-copy="${esc(e.address)}" aria-label="Copy email">⧉</button></div>
+    <span class="pill" title="${esc(e.method)}">${esc(e.confidence)} confidence</span>`;
+}
+
+function contactCell(l) {
+  if (!["qualify", "review"].includes(l.verdict)) return `<span class="faint">skipped (not worth the fetches)</span>`;
+  const c = l.contact;
+  if (!c) return `<span class="badge" style="color:var(--text-secondary)">⚑ Nobody on the ladder: human triage</span>`;
+  return `<b>${esc(c.name)}</b><div class="sub">${esc(c.title)}</div>
+    <span class="pill">${RUNG[c.rung] || "off ladder"}</span>${l.early_stage_rule ? ' <span class="pill">under 50 people</span>' : ""}`;
+}
+
+function matches(l) {
+  const f = FILTER === "all" || l.verdict === FILTER || (FILTER === "out" && ["drop", "disqualified"].includes(l.verdict));
+  const q = $("#q").value.trim().toLowerCase();
+  const hay = [l.company, l.domain, l.contact?.name, l.contact?.title].join(" ").toLowerCase();
+  return f && (!q || hay.includes(q));
+}
+
+function renderTiles() {
+  const L = DATA.leads, d = DATA.discovery || {};
+  const n = (k) => L.filter((l) => k.includes(l.verdict)).length;
+  const withEmail = L.filter((l) => l.contact && l.email?.address);
+  const strong = withEmail.filter((l) => ["high", "medium"].includes(l.email.confidence)).length;
+  const tiles = [
+    ["Headlines read", d.headlines ?? "—", d.mode === "domains" ? "input: domain list" : "funding feeds"],
+    ["Passed Rubric 1", d.passed_rubric1 ?? L.length, `${L.length} researched`],
+    ["Qualified", n(["qualify"]), "score 70+"],
+    ["Review", n(["review"]), "score 40–69"],
+    ["Out", n(["drop", "disqualified"]), `${n(["unresolved"])} need a human`],
+    ["Contacts + email", withEmail.length, `${strong} high/medium confidence`],
+  ];
+  $("#tiles").innerHTML = tiles.map(([k, val, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${s}</div></div>`).join("");
+}
+
+function renderRows() {
+  const rows = DATA.leads.filter(matches);
+  $("#rows").innerHTML = rows.length ? rows.map((l) => {
+    const i = DATA.leads.indexOf(l), n = l.news || {};
+    const sub = n.round ? `${esc(n.round.replace(/\b\w/g, (c) => c.toUpperCase()))}${n.amount ? " · " + esc(n.amount) : ""} · ${date(n.date)}` : "";
+    return `<tr tabindex="0" data-i="${i}" class="${SEL === i ? "sel" : ""}">
+      <td class="co"><b>${esc(l.company)}</b><div class="sub">${esc(l.domain || "website not found")}</div><div class="faint">${sub}</div></td>
+      <td>${badge(l.verdict)}${l.flags?.length ? `<div class="faint">⚑ ${l.flags.length} flag${l.flags.length > 1 ? "s" : ""}</div>` : ""}
+          ${l.short_circuit ? `<div class="faint">${esc(l.short_circuit)}</div>` : ""}</td>
+      <td class="scorecell">${scoreBar(l.score, l.verdict)}</td>
+      <td>${contactCell(l)}</td>
+      <td>${["qualify", "review"].includes(l.verdict) ? emailCell(l.email) : '<span class="faint">—</span>'}</td>
+      <td class="num">${l.fetches_used ?? 0}<span class="faint"> / ${DATA.limits?.research_fetches ?? 4}</span></td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">No companies match this filter.</td></tr>`;
+}
+
+function evidenceRows(l) {
+  const F = l.fields || {}, sig = Object.fromEntries((l.score?.signals || []).map((s) => [s.key, s]));
+  return (DATA.evidence_map || []).map((r) => {
+    const facts = (ROW_FIELDS[r.key] || []).filter((k) => F[k]).map((k) => F[k]);
+    const ans = facts.length ? facts.map((f) => `<div><b>${esc(fmtVal(f.value))}</b> <span class="q">“${esc(f.quote)}”</span>
+       ${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.page || "source")}</a>` : ""}</div>`).join("")
+      : `<span class="faint">unanswered → ${esc(r.if_unanswered)}</span>`;
+    const pts = r.kind === "signal" ? `<span class="num">${sig[r.key]?.points ?? 0}/${r.points}</span>` : `<span class="faint">gate</span>`;
+    return `<tr><td><b>${esc(r.question)}</b><div class="faint">${esc(r.sufficient_when)}</div></td><td>${ans}</td><td>${pts}</td></tr>`;
+  }).join("");
+}
+
+function openDetail(i) {
+  SEL = i; const l = DATA.leads[i], n = l.news || {}, c = l.contact;
+  $("#dhd").innerHTML = `<h2>${esc(l.company)}</h2><div class="sub">${l.domain ? `<a href="https://${esc(l.domain)}" target="_blank" rel="noopener">${esc(l.domain)}</a>` : "no website"} · ${badge(l.verdict)}</div>`;
+  const pages = (l.pages || []).map((p) => `<tr><td>${esc(p.type)}</td><td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a></td>
+      <td>${p.ok ? "read" : `<span style="color:var(--critical-text)">${esc(p.reason)}</span>`}</td><td>${p.counted ? "1" : "free"}</td></tr>`).join("");
+  const alts = (l.alternates || []).map((a) => `<div>${esc(a.name)} · <span class="sub">${esc(a.title)}</span> <span class="pill">${RUNG[a.rung] || ""}</span></div>`).join("");
+  const rej = (l.rejected || []).map((r) => `<div class="flag">Rejected <b>${esc(r.field)}</b> = ${esc(fmtVal(r.value))}: ${esc(r.why)}</div>`).join("");
+  $("#dbd").innerHTML = `
+    ${n.headline ? `<h3>Why it's on the list (Rubric 1)</h3><div class="kv">
+      <div>Funding news</div><div><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a></div>
+      <div>Round</div><div>${esc(n.round || "")} ${esc(n.amount || "")} · ${date(n.date)}</div>
+      <div>What they sell</div><div>${esc(n.what || "")}</div>
+      <div>Website found by</div><div>${esc(l.domain_source || "")}</div></div>` : ""}
+    <h3>Decision-maker (Rubric 3)</h3>
+    ${c ? `<div class="kv"><div>Name</div><div><b>${esc(c.name)}</b></div><div>Title</div><div>${esc(c.title)} · ${RUNG[c.rung] || ""}</div>
+      <div>Source</div><div><span class="q">“${esc(c.quote)}”</span> <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source</a></div>
+      <div>Email</div><div class="email">${esc(l.email?.address || "—")}</div><div>How</div><div>${esc(l.email?.method || "")}</div>
+      ${l.email?.alternatives?.length ? `<div>Other patterns</div><div class="email">${l.email.alternatives.map(esc).join("<br>")}</div>` : ""}
+      ${l.email?.role_inbox ? `<div>Shared inbox</div><div class="email">${esc(l.email.role_inbox)}</div>` : ""}</div>
+      ${alts ? `<div style="margin-top:10px" class="sub">Also on the ladder:</div>${alts}` : ""}`
+      : `<div class="faint">${["qualify", "review"].includes(l.verdict) ? "Nobody on the ladder found in public sources: hand to a human. " + esc(l.email?.address ? "Shared inbox: " + l.email.address : "") : "Not searched: the company did not pass the score."}</div>`}
+    <h3>Evidence map</h3>
+    <div class="card"><table class="ev"><thead><tr><th>Question</th><th>What the site says</th><th>Points</th></tr></thead><tbody>${evidenceRows(l)}</tbody></table></div>
+    ${l.flags?.length ? `<h3>Flags</h3>${l.flags.map((f) => `<div class="flag">${esc(f)}</div>`).join("")}` : ""}
+    ${rej ? `<h3>Model claims thrown out (quote not on the page)</h3>${rej}` : ""}
+    <h3>Pages fetched</h3><div class="card"><table class="ev"><thead><tr><th>Rung</th><th>URL</th><th>Result</th><th>Cost</th></tr></thead><tbody>${pages || '<tr><td colspan="4" class="faint">none</td></tr>'}</tbody></table></div>`;
+  $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false");
+  renderRows();
+}
+
+function render() {
+  const d = DATA;
+  $("#meta").textContent = `Run ${new Date(d.generated_at).toLocaleString()} · ${d.leads.length} companies · ${d.llm?.calls ?? 0} model calls · $${(d.llm?.cost_usd ?? 0).toFixed(3)}`;
+  $("#banner").innerHTML = d.demo ? `<div class="banner"><b>Demo data.</b> Every company and person here is fictional (reserved .test domains), produced by running the real loop on made-up pages. Run the pipeline for real leads.</div>` : "";
+  $("#legend").innerHTML = SIGNALS.map(([k, label, c]) => `<span><i style="background:${v(c)}"></i>${label}</span>`).join("") +
+    `<span><i style="background:var(--track)"></i>not earned</span><span class="faint">ticks at 40 (review) and 70 (qualify)</span>`;
+  renderTiles(); renderRows();
+}
+
+function load(json) { DATA = json; SEL = null; render(); }
+
+document.addEventListener("click", (e) => {
+  const cp = e.target.closest("[data-copy]");
+  if (cp) { navigator.clipboard?.writeText(cp.dataset.copy); cp.textContent = "✓"; e.stopPropagation(); return; }
+  const tr = e.target.closest("tbody#rows tr[data-i]"); if (tr) { tip.style.display = "none"; openDetail(+tr.dataset.i); }
+  const chip = e.target.closest(".chip");
+  if (chip) { FILTER = chip.dataset.f; document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", c === chip)); renderRows(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { $("#drawer").classList.remove("open"); SEL = null; DATA && renderRows(); }
+  if (e.key === "Enter" || e.key === " ") { const t = e.target.closest("tr[data-i], .chip"); if (t) { e.preventDefault(); t.click(); } }
+});
+$("#close").onclick = () => { $("#drawer").classList.remove("open"); SEL = null; renderRows(); };
+$("#q").oninput = () => DATA && renderRows();
+$("#file").onchange = async (e) => { const f = e.target.files[0]; if (f) load(JSON.parse(await f.text())); };
+$("#theme").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+};
+$("#csv").onclick = () => {
+  if (!DATA) return;
+  const cols = ["company", "domain", "verdict", "score", "contact", "title", "rung", "email", "email_confidence", "funding_news"];
+  const lines = DATA.leads.filter((l) => ["qualify", "review"].includes(l.verdict)).map((l) => [l.company, l.domain, l.verdict, l.score?.total,
+    l.contact?.name, l.contact?.title, l.contact?.rung, l.email?.address, l.email?.confidence, l.news?.url]
+    .map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([[cols.join(","), ...lines].join("\n")], {type: "text/csv"}));
+  a.download = "sprinto-leads.csv"; a.click();
+};
+const tip = $("#tip");
+document.addEventListener("mousemove", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - 290) + "px"; tip.style.top = e.clientY + 14 + "px";
+});
+
+const demo = new URLSearchParams(location.search).has("demo");
+fetch(demo ? "../examples/demo_leads.json" : "../data/leads.json").then((r) => r.ok ? r.json() : Promise.reject())
+  .then(load).catch(() => { if (!demo) fetch("../examples/demo_leads.json").then((r) => r.json()).then((d) => { load(d); }); });
+</script>
+</body>
+</html>
