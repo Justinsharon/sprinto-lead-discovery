@@ -34,9 +34,13 @@ Keys (or let a network proxy inject them):
 
 | Service | Variable | Used for |
 |---|---|---|
-| OpenRouter (Claude) | `OPENROUTER_API_KEY` | reading pages, drafting, learning from edits |
+| Claude API (Anthropic) | `ANTHROPIC_API_KEY` | reading pages, drafting, learning from edits (used when set) |
+| or OpenRouter (Claude) | `OPENROUTER_API_KEY` | the same, when no Anthropic key is set |
 | Hunter.io | `HUNTER_API_KEY` (sent as `X-API-KEY`) | POC emails: domain search, then email finder |
 
+With the Claude API the models are `claude-haiku-5-5` (triage) and `claude-sonnet-5-5` (extraction,
+drafts, lessons); Sonnet requests turn on the API's server-side fallback, so a safety decline is retried
+on another model. `LEADS_LLM_PROVIDER=anthropic|openrouter` forces a route;
 `LEADS_MODEL_FAST` / `LEADS_MODEL_SMART` change the models; `LEADS_MAX_COMPANIES` (default 13) the
 shortlist; `LEADS_HUNTER_MAX_CALLS` (default 26) caps Hunter credits per run. Hunter's free plan has
 25 searches a month.

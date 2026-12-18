@@ -1,11 +1,21 @@
 """Every limit and threshold the agent obeys, in one place, so it can be defended and changed."""
 import os
 
-# --- LLM (OpenRouter, OpenAI-compatible API) ---------------------------------
+# --- LLM ----------------------------------------------------------------------
+# With ANTHROPIC_API_KEY set, Claude is called directly through the Claude API (Anthropic SDK);
+# otherwise through OpenRouter. LEADS_LLM_PROVIDER=anthropic|openrouter overrides the choice.
+ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+PROVIDER = os.environ.get("LEADS_LLM_PROVIDER") or ("anthropic" if ANTHROPIC_KEY else "openrouter")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "set-by-proxy")
-MODEL_FAST = os.environ.get("LEADS_MODEL_FAST", "anthropic/claude-haiku-5.5")   # headline triage
-MODEL_SMART = os.environ.get("LEADS_MODEL_SMART", "anthropic/claude-sonnet-5.5")  # page extraction
+_DEFAULT_MODELS = {
+    "anthropic": ("claude-haiku-5-5", "claude-sonnet-5-5"),
+    "openrouter": ("anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5"),
+}[PROVIDER]
+MODEL_FAST = os.environ.get("LEADS_MODEL_FAST", _DEFAULT_MODELS[0])   # headline triage, domain guesses
+MODEL_SMART = os.environ.get("LEADS_MODEL_SMART", _DEFAULT_MODELS[1])  # extraction, drafting, lessons
+# Claude API list prices, USD per million tokens (input, output), for the run's cost estimate.
+PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
 
 # --- Discovery (Rubric 1) -----------------------------------------------------
 # RSS feeds of funding news. Google News RSS search is NOT used: its robots.txt disallows /rss/search
