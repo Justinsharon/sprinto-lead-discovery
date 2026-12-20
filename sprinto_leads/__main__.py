@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main():
     ap = argparse.ArgumentParser(prog="python -m sprinto_leads")
+    ap.add_argument("--llm", choices=list(config.DEFAULT_MODELS),
+                    help="model route (default: Claude if ANTHROPIC_API_KEY is set, Gemini if GEMINI_API_KEY is set, else OpenRouter)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="discover, qualify and find contacts; writes data/leads.json")
     r.add_argument("--max", type=int, default=config.MAX_COMPANIES, help="companies to research (default 15)")
@@ -22,6 +24,8 @@ def main():
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--data", default=str(ROOT / "data"))
     a = ap.parse_args()
+    if a.llm:
+        config.set_provider(a.llm)
     if a.cmd == "run":
         doms = [d.strip() for d in a.domains.split(",") if d.strip()] if a.domains else None
         run(Path(a.out), a.max, a.days, doms)

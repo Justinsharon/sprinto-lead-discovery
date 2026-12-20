@@ -1,7 +1,7 @@
 """Claude client that returns parsed JSON and keeps a running cost.
 
-Two routes, chosen in config.PROVIDER: the Claude API through the Anthropic SDK (when
-ANTHROPIC_API_KEY is set) or OpenRouter's OpenAI-compatible endpoint.
+Three routes, chosen in config.PROVIDER: the Claude API through the Anthropic SDK, Google's
+Gemini API over REST, or OpenRouter's OpenAI-compatible endpoint.
 """
 import json
 import re
@@ -22,6 +22,7 @@ class LLM:
         self.cost_usd = 0.0
         self.calls = 0
         self._client = None
+        self._gemini_alias = {}
         if self.provider == "anthropic":
             import anthropic
             self._anthropic = anthropic
@@ -31,6 +32,8 @@ class LLM:
         model = model or config.MODEL_SMART
         if self.provider == "anthropic":
             return parse_json(self._claude(prompt, system, model, max_tokens))
+        if self.provider == "gemini":
+            return parse_json(self._gemini(prompt, system, model, max_tokens))
         return self._openrouter(prompt, system, model, max_tokens)
 
     # --- Claude API ------------------------------------------------------------
@@ -67,6 +70,66 @@ class LLM:
         if not text.strip():
             raise LLMError("empty model reply")
         return text
+
+    # --- Gemini API --------------------------------------------------------------
+    def _gemini(self, prompt, system, model, max_tokens) -> str:
+        model = self._gemini_alias.get(model, model)
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            # Thinking tokens count against maxOutputTokens, so leave room above the answer.
+            "generationConfig": {"maxOutputTokens": max(max_tokens, 1000) + 4000, "temperature": 0,
+                                 "responseMimeType": "application/json"},
+        }
+        last = None
+        for attempt in range(4):
+            try:
+                r = requests.post(f"{config.GEMINI_URL}/models/{model}:generateContent", json=body, timeout=180,
+                                  headers={"x-goog-api-key": config.GEMINI_KEY, "Content-Type": "application/json"})
+            except requests.RequestException as e:
+                last = f"cannot reach the Gemini API: {e}"
+                time.sleep(2 * (attempt + 1))
+                continue
+            if r.status_code == 404 and model not in self._gemini_alias.values():
+                alt = self._gemini_pick(model)
+                self._gemini_alias[model] = alt
+                model = alt
+                continue
+            if r.status_code in (429, 500, 502, 503, 504):
+                last = f"Gemini API {r.status_code}"
+                time.sleep(4 * (attempt + 1))
+                continue
+            data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+            if r.status_code != 200:
+                msg = (data.get("error") or {}).get("message") or r.text[:200]
+                raise LLMError(f"Gemini API {r.status_code}: {msg}")
+            self.calls += 1
+            cand = (data.get("candidates") or [{}])[0]
+            if cand.get("finishReason") == "MAX_TOKENS":
+                raise LLMError("model reply cut off at max_tokens")
+            if cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION"):
+                raise LLMError(f"Gemini declined the request ({cand['finishReason']})")
+            text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
+            if not text.strip():
+                raise LLMError("empty model reply")
+            return text
+        raise LLMError(f"Gemini call failed after retries: {last}")
+
+    def _gemini_pick(self, wanted: str) -> str:
+        """The configured model is not offered to this key: use the newest model of the same kind."""
+        r = requests.get(f"{config.GEMINI_URL}/models", params={"pageSize": 200}, timeout=30,
+                         headers={"x-goog-api-key": config.GEMINI_KEY})
+        if r.status_code != 200:
+            raise LLMError(f"Gemini model {wanted} not found, and the model list failed ({r.status_code})")
+        kind = "pro" if "pro" in wanted else "flash"
+        names = [m["name"].split("/", 1)[1] for m in r.json().get("models", [])
+                 if "generateContent" in m.get("supportedGenerationMethods", [])]
+        ok = [n for n in names if n.startswith("gemini-") and kind in n
+              and not re.search(r"lite|image|tts|audio|live|embed|exp|preview|thinking", n)]
+        if not ok:
+            raise LLMError(f"Gemini model {wanted} not found; set LEADS_MODEL_FAST/SMART to one of: {', '.join(names[:15])}")
+        ver = lambda n: tuple(int(x) for x in re.findall(r"\d+", n.split("-")[1]))
+        return max(ok, key=lambda n: (ver(n), -len(n)))
 
     # --- OpenRouter --------------------------------------------------------------
     def _openrouter(self, prompt, system, model, max_tokens):

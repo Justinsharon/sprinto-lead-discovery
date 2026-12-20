@@ -2,19 +2,35 @@
 import os
 
 # --- LLM ----------------------------------------------------------------------
-# With ANTHROPIC_API_KEY set, Claude is called directly through the Claude API (Anthropic SDK);
-# otherwise through OpenRouter. LEADS_LLM_PROVIDER=anthropic|openrouter overrides the choice.
+# Three routes: the Claude API (Anthropic SDK), Gemini (Google's Gemini API) or OpenRouter.
+# Default: Claude when ANTHROPIC_API_KEY is set, Gemini when GEMINI_API_KEY is set, else OpenRouter.
+# LEADS_LLM_PROVIDER=anthropic|gemini|openrouter, or the --llm flag, forces a route.
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-PROVIDER = os.environ.get("LEADS_LLM_PROVIDER") or ("anthropic" if ANTHROPIC_KEY else "openrouter")
+# Gemini: the key comes from GEMINI_API_KEY, or from a network secret on
+# generativelanguage.googleapis.com (header x-goog-api-key) that the proxy puts in place of this dummy.
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "set-by-proxy"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "set-by-proxy")
-_DEFAULT_MODELS = {
+DEFAULT_MODELS = {
     "anthropic": ("claude-haiku-5-5", "claude-sonnet-5-5"),
+    "gemini": ("gemini-2.5-flash", "gemini-2.5-pro"),
     "openrouter": ("anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5"),
-}[PROVIDER]
-MODEL_FAST = os.environ.get("LEADS_MODEL_FAST", _DEFAULT_MODELS[0])   # headline triage, domain guesses
-MODEL_SMART = os.environ.get("LEADS_MODEL_SMART", _DEFAULT_MODELS[1])  # extraction, drafting, lessons
-# Claude API list prices, USD per million tokens (input, output), for the run's cost estimate.
+}
+
+
+def set_provider(name: str):
+    """Pick the LLM route and its two models (LEADS_MODEL_FAST / LEADS_MODEL_SMART override them)."""
+    global PROVIDER, MODEL_FAST, MODEL_SMART
+    if name not in DEFAULT_MODELS:
+        raise ValueError(f"unknown LLM provider {name!r}; use one of {', '.join(DEFAULT_MODELS)}")
+    PROVIDER = name
+    MODEL_FAST = os.environ.get("LEADS_MODEL_FAST", DEFAULT_MODELS[name][0])   # headline triage, domain guesses
+    MODEL_SMART = os.environ.get("LEADS_MODEL_SMART", DEFAULT_MODELS[name][1])  # extraction, drafting, lessons
+
+
+set_provider(os.environ.get("LEADS_LLM_PROVIDER") or ("anthropic" if ANTHROPIC_KEY else
+             "gemini" if GEMINI_KEY != "set-by-proxy" else "openrouter"))
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
 
 # --- Discovery (Rubric 1) -----------------------------------------------------
