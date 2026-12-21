@@ -173,6 +173,17 @@ class Reviewer:
                 raise ValueError("the approved email is empty")
             return {"to": to, "subject": d["final"]["subject"], "body": d["final"]["body"]}
 
+    def unsend(self, lid: str):
+        """Put a sent test email back to approved, so it can go to the real contact later."""
+        with LOCK:
+            d = self.book.data.get(lid)
+            if not d or d["status"] != "sent":
+                raise ValueError("only a sent email can be reset")
+            d["status"] = d.pop("approved_as", "approved")
+            for k in ("sent", "reply_status", "inbox", "gmail_seen", "bounced", "to"):
+                d.pop(k, None)
+            self.book.save()
+
     def set_reply(self, lid: str, reply_status: str) -> dict:
         if self.read_only:
             raise PermissionError("demo data is read-only")

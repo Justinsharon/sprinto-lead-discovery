@@ -22,7 +22,10 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
-SCOPES = "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly"
+CAL = "https://www.googleapis.com/calendar/v3/calendars/primary"
+MAIL_SCOPES = "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly"
+CAL_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SCOPES = MAIL_SCOPES + " " + CAL_SCOPE
 BOUNCE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.I)
 QUOTE_START = re.compile(r"^(On .{5,200}wrote:|-{2,} ?Original Message ?-{2,}|From: .+)$", re.I | re.M)
 
@@ -35,10 +38,15 @@ class GmailAuth(GmailError):
     """The connection is missing, expired or revoked: the Growth Lead must connect again."""
 
 
+FOOTER = re.compile(r"^(?:-- ?|[_\-=*]{5,})\s*$", re.M)   # "-- " separator, or a rule of underscores etc.
+
+
 def strip_quoted(text: str) -> str:
     """Only what the prospect wrote this time, not the thread quoted below it."""
     m = QUOTE_START.search(text or "")
     text = text[:m.start()] if m else (text or "")
+    f = FOOTER.search(text)                   # a signature or an organisation's disclaimer footer
+    text = text[:f.start()] if f else text
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith(">")).strip()
 
 
@@ -88,7 +96,11 @@ class Gmail:
 
     def status(self) -> dict:
         return {"configured": self.configured, "connected": self.connected, "email": self.email,
-                "last_check": self.last_check, "error": self.last_error}
+                "calendar": self.can_book, "last_check": self.last_check, "error": self.last_error}
+
+    @property
+    def can_book(self) -> bool:
+        return CAL_SCOPE in (self._tok().get("scopes") or [])
 
     def auth_url(self, state: str, redirect_uri: str) -> str:
         return AUTH_URL + "?" + urllib.parse.urlencode({
@@ -104,12 +116,13 @@ class Gmail:
         if not r.ok or not tok.get("refresh_token"):
             raise GmailAuth(f"Google did not give access: {tok.get('error_description') or tok.get('error') or r.status_code}")
         granted = set((tok.get("scope") or "").split())
-        if not set(SCOPES.split()) <= granted:
+        if not set(MAIL_SCOPES.split()) <= granted:
             raise GmailAuth("tick both Gmail boxes on Google's screen: send, and read (to see replies)")
+        scopes = sorted(granted)
         self._access = {"token": tok["access_token"], "exp": time.time() + int(tok.get("expires_in", 3600)) - 60}
-        self._save({"refresh_token": tok["refresh_token"]})
+        self._save({"refresh_token": tok["refresh_token"], "scopes": scopes})
         email = self._get("/profile")["emailAddress"]
-        self._save({"refresh_token": tok["refresh_token"], "email": email})
+        self._save({"refresh_token": tok["refresh_token"], "email": email, "scopes": scopes})
         self.last_error = None
         return email
 
@@ -148,8 +161,8 @@ class Gmail:
         self._access = {"token": tok["access_token"], "exp": time.time() + int(tok.get("expires_in", 3600)) - 60}
         return self._access["token"]
 
-    def _call(self, method: str, path: str, **kw) -> dict:
-        r = self.http.request(method, API + path, timeout=30,
+    def _call(self, method: str, path: str, base: str = API, **kw) -> dict:
+        r = self.http.request(method, base + path, timeout=30,
                               headers={"Authorization": f"Bearer {self._token()}"}, **kw)
         if r.status_code == 401:
             self._access["token"] = None
@@ -194,3 +207,33 @@ class Gmail:
                         "text": strip_quoted(_plain(m.get("payload", {})))[:6000],
                         "bounce": bool(BOUNCE.search(addr))})
         return sorted(out, key=lambda x: x["at"])
+
+    # --- calendar ----------------------------------------------------------------------------------
+    def book(self, start_iso: str, minutes: int, attendee: str, title: str, description: str,
+             buffer_minutes: int = 15) -> dict:
+        """Put the call on the Growth Lead's Google Calendar with a Meet link and invite the prospect.
+        Refuses a time that overlaps, or sits closer than `buffer_minutes` to, another event."""
+        if not self.can_book:
+            raise GmailAuth("calendar access not granted: press Connect Gmail again and allow Calendar")
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+        end = start + timedelta(minutes=minutes)
+        pad = timedelta(minutes=buffer_minutes)
+        busy = self._call("GET", "/events", base=CAL, params={
+            "timeMin": (start - pad).isoformat(), "timeMax": (end + pad).isoformat(), "singleEvents": "true"})
+        clash = [e for e in busy.get("items", []) if e.get("status") != "cancelled"
+                 and e.get("transparency") != "transparent" and "dateTime" in (e.get("start") or {})]
+        if clash:
+            raise SlotClash(f"{len(clash)} event(s) within {buffer_minutes} min of that time")
+        ev = self._call("POST", "/events", base=CAL,
+                        params={"conferenceDataVersion": "1", "sendUpdates": "all"},
+                        json={"summary": title, "description": description,
+                              "start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()},
+                              "attendees": [{"email": attendee}],
+                              "conferenceData": {"createRequest": {"requestId": f"sprinto-{start:%Y%m%d%H%M}-{abs(hash(attendee)) % 10**8}",
+                                                                   "conferenceSolutionKey": {"type": "hangoutsMeet"}}}})
+        return {"event_id": ev.get("id"), "link": ev.get("htmlLink"), "meet": ev.get("hangoutLink")}
+
+
+class SlotClash(GmailError):
+    """The calendar already has something at (or right next to) that time."""

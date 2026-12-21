@@ -62,7 +62,7 @@ def test_funnel_and_targets_from_threads_and_crm():
     s1 = m["sequence1"]
     assert (s1["approved_as_is"], s1["edited"], s1["rejected"], s1["pending"]) == (1, 1, 0, 1)
     assert s1["reply_rate"] == 100 and s1["positive_rate"] == 50
-    assert m["outcomes"] == {"booked": 1, "not_interested": 1, "handed_off": 0} and m["open_threads"] == 0
+    assert m["outcomes"] == {"booked": 1, "not_interested": 1, "opted_out": 0, "no_response": 0, "handed_off": 0} and m["open_threads"] == 0
 
 
 def test_young_interested_thread_is_not_counted_as_a_miss_yet():
@@ -79,3 +79,12 @@ def test_old_unbooked_thread_misses_and_repeats_are_caught():
     assert t["booked5"]["value"] == 0 and t["booked5"]["status"] == "missed"
     assert t["clashes"]["value"] == 1 and t["clashes"]["status"] == "missed"
     assert t["handoff"]["value"] == 100 and t["handoff"]["status"] == "missed"
+
+
+def test_agent_reply_counts_as_proposal():
+    from sprinto_leads.metrics import thread_times
+    th = {"log": [{"at": "2026-12-21T10:00:00+00:00", "msg": "reply read as question: asks about ISO"},
+                  {"at": "2026-12-21T10:01:00+00:00", "msg": "answer reply sent by the agent: Tue 11:00 AM IST"},
+                  {"at": "2026-12-22T05:30:00+00:00", "msg": "meeting booked on the calendar, invite sent: Tue"}]}
+    t = thread_times(th)
+    assert t["interested"] and t["proposed"] and t["booked"]

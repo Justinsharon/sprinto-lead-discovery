@@ -182,7 +182,7 @@ def test_gmail_sign_in_needs_a_state_this_server_issued(tmp_path, monkeypatch):
             return e.code, e.headers
 
     assert get("/oauth/google/start")[0] == 409                      # no OAuth client set: explains, no redirect
-    assert call(port, "/api/state")[1]["gmail"] == {"configured": False, "connected": False, "email": "",
+    assert call(port, "/api/state")[1]["gmail"] == {"configured": False, "connected": False, "email": "", "calendar": False,
                                                      "last_check": None, "error": None}
     monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cid")
     monkeypatch.setattr(config, "GOOGLE_CLIENT_SECRET", "secret")
@@ -192,3 +192,10 @@ def test_gmail_sign_in_needs_a_state_this_server_issued(tmp_path, monkeypatch):
     assert code == 302 and "sign-in%20expired" in h["Location"] and not (tmp_path / "gmail.json").exists()
     code, res = call(port, "/api/gmail/send", {"lead_id": "ledgerly.test", "to": "mira@ledgerly.test"})
     assert code == 400 and "approve" in res["error"]
+
+
+def test_only_test_addresses_can_be_reset(monkeypatch):
+    from sprinto_leads import config
+    monkeypatch.setattr(config, "TEST_EMAILS", ["me@example.org", "@test.example"])
+    assert config.is_test_address("Me@Example.org") and config.is_test_address("a@test.example")
+    assert not config.is_test_address("ceo@prospect.com") and not config.is_test_address("")

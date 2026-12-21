@@ -148,6 +148,10 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .funnel .sep { grid-column: 1 / -1; border-top: 1px dashed var(--border); margin: 2px 0; }
 .gmailbox { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-secondary); }
 .gmailbox .ok { color: var(--good-text); }
+.gmailbox .auto { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; color: var(--text-primary); }
+.convo { margin: 8px 0; } .convo .m { border-radius: 10px; padding: 8px 11px; margin: 0 0 6px; font-size: 13px; white-space: pre-wrap; max-width: 92%; }
+.convo .them { background: var(--surface-2); } .convo .us { background: var(--surface-1); border: 1px solid var(--border); margin-left: auto; }
+.convo .who { display: block; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 3px; white-space: normal; }
 .inbox { margin: 8px 0; } .inbox .msg { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
 .inbox .msg .hd { color: var(--text-secondary); font-size: 12px; margin-bottom: 4px; } .inbox .msg .tx { white-space: pre-wrap; }
 .top { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px; }
@@ -240,7 +244,8 @@ const VERDICT = {
 const STATUS = { pending: ["Ready to review", "warn"], approved: ["Approved as-is", "good"], edited: ["Edited & approved", "good"], rejected: ["Rejected", "bad"], sent: ["Sent", "good"] };
 const REPLY = { no_reply: "No reply yet", interested: "Interested", maybe: "Maybe", not_interested: "Not interested" };
 const MEETING = { unscheduled: "Unscheduled", pending_confirmation: "Times proposed", confirmed: "Confirmed" };
-const OUTCOME = { booked: ["Meeting booked", "good"], not_interested: ["Not interested", "bad"], handed_off: ["Handed to you", "warn"] };
+const OUTCOME = { booked: ["Meeting booked", "good"], not_interested: ["Not interested", "bad"], handed_off: ["Handed to you", "warn"],
+  opted_out: ["Asked not to be emailed", "bad"], no_response: ["No response: closed", "bad"] };
 const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
 let SLOW = null;
 let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null, REEDIT = null, OPENED = null;
@@ -449,15 +454,25 @@ function evidenceHtml(l) {
 
 const GM = () => S.gmail?.connected ? S.gmail : null;
 const viaGmail = (l) => draftOf(l)?.sent?.via === "gmail";
+const isTest = (to) => { const e = (to || "").toLowerCase(); return !!e && (S.test_emails || []).some(t => e === t || (t.startsWith("@") && e.endsWith(t))); };
 function renderGmail() {
   const g = S.gmail || {}, box = $("#gmailbox");
   if (S.read_only || !g.configured) { box.innerHTML = ""; return; }
   box.innerHTML = g.connected
-    ? `<span class="ok" title="Replies are checked every few minutes${g.last_check ? "; last " + esc(new Date(g.last_check).toLocaleTimeString()) : ""}">✓ Gmail: ${esc(g.email)}</span>
+    ? `<label class="auto" title="On: the agent answers replies, books calls and follows up by itself. Off: every reply waits for you."><input type="checkbox" id="autopilot" ${S.autopilot ? "checked" : ""}> Autopilot</label>
+       <span class="ok" title="Replies are checked every few minutes${g.last_check ? "; last " + esc(new Date(g.last_check).toLocaleTimeString()) : ""}">✓ Gmail: ${esc(g.email)}</span>
+       ${g.calendar ? "" : `<button class="btn-primary" id="gmcal" title="Sign in again and allow Calendar, so the agent can book calls and send invites">Allow Calendar</button>`}
        <button id="gmcheck" title="Look for new replies now">Check replies</button><button id="gmoff" title="Disconnect Gmail">Disconnect</button>
        ${g.error ? `<span style="color:var(--critical-text)" title="${esc(g.error)}">⚠ ${esc(g.error.slice(0, 60))}</span>` : ""}`
     : `<button class="btn-primary" id="gmon" title="Sign in with Google so approved emails send from your Gmail and replies come in by themselves">Connect Gmail</button>`;
   if ($("#gmon")) $("#gmon").onclick = () => { location.href = "/oauth/google/start"; };
+  if ($("#gmcal")) $("#gmcal").onclick = () => { location.href = "/oauth/google/start"; };
+  if ($("#autopilot")) $("#autopilot").onchange = async (e) => {
+    const on = e.target.checked;
+    if (!confirm(on ? "Turn autopilot on? The agent will answer replies, offer times, book calls and follow up by itself, in your name."
+                    : "Turn autopilot off? Every reply the agent writes will wait for you to approve it.")) { e.target.checked = !on; return; }
+    await api("/api/autopilot", {on}); await refresh(); flash(on ? "Autopilot on" : "Autopilot off: replies wait for you");
+  };
   if ($("#gmcheck")) $("#gmcheck").onclick = checkNow;
   if ($("#gmoff")) $("#gmoff").onclick = async () => { if (!confirm("Disconnect Gmail? Sending and reply checking stop until you connect again.")) return;
     await api("/api/gmail/disconnect", {}); await refresh(); };
@@ -566,8 +581,11 @@ function s2Html(l) {
       <div>reply_round</div><div>${t.reply_round ?? 0} of ${c.max_rounds}</div>
       <div>meeting_status</div><div>${esc(MEETING[t.meeting_status] || t.meeting_status)}</div>
       <div>crm_logged</div><div>${yes(t.crm_logged)}</div></div>` : "";
+  const convo = t?.history?.length ? `<div class="convo">${t.history.map((h) => `<div class="m ${h.who === "us" ? "us" : "them"}"><span class="who">${h.who === "us" ? "You (sent by the agent or you)" : esc(t.contact_name || "Them")} · ${esc(new Date(h.at).toLocaleString())}</span>${esc(h.text)}</div>`).join("")}</div>` : "";
+  const reset = viaGmail(l) && isTest(draftOf(l)?.sent?.to) ? `<div class="actions"><button id="s2reset" title="Clear this test conversation and put the first email back to approved">Reset this test</button></div>` : "";
   const log = t?.log?.length ? `<details style="margin-top:10px"><summary class="sub">What the agent did (${t.log.length})</summary><div class="note">${t.log.map((e) => `<div>${esc(new Date(e.at).toLocaleString())} · ${esc(e.msg)}</div>`).join("")}</div></details>` : "";
-  return `<h3>Schedule the call</h3>${body}${grid}${log}`;
+  const pilot = S.autopilot && GM() ? `<div class="note">Autopilot is on: the agent answers their replies, offers your free times, books the call with an invite and follows up by itself.${t?.follow_up_at ? ` Next check-in: <b>${esc(t.follow_up_at)}</b>.` : ""}</div>` : "";
+  return `<h3>Conversation</h3>${pilot}${convo}${body}${grid}${log}${reset}`;
 }
 function mailParts(l) {
   const to = ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
@@ -605,6 +623,7 @@ function wireEditor(l) {
   if ($("#s2gmail")) $("#s2gmail").onclick = () => s2mail((to, su, b) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
   if ($("#s2mailto")) $("#s2mailto").onclick = () => s2mail((to, su, b) => "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
   if ($("#s2check")) $("#s2check").onclick = checkNow;
+  if ($("#s2reset")) $("#s2reset").onclick = (e) => confirm("Clear this test conversation, its CRM row and put the first email back to approved?") && s2("/api/s2/reset", {}, e.target);
   if ($("#s2gmsend")) $("#s2gmsend").onclick = (e) => confirm(`Send these times to ${S.s2[l.domain].contact_email} in the same Gmail thread now?`) &&
     s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value, via_gmail: true}, e.target);
   if ($("#s2sent")) $("#s2sent").onclick = (e) => s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value}, e.target);

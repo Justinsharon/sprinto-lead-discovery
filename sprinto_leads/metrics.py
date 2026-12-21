@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from . import config
 
-POSITIVE = ("interested", "confirms", "counter_proposes")   # reply kinds that mean "yes, let's talk"
+POSITIVE = ("interested", "confirms", "counter_proposes", "question")   # reply kinds that mean "yes, let's talk"
 BOOK_WITHIN_DAYS = 5
 
 
@@ -41,7 +41,8 @@ def _positive(msg: str) -> bool:
 def thread_times(th: dict) -> dict:
     log = th.get("log") or []
     return {"interested": _first(log, _positive),
-            "proposed": _first(log, lambda m: m.startswith("proposal sent by the Growth Lead")),
+            "proposed": _first(log, lambda m: m.startswith("proposal sent by the Growth Lead")
+                                   or (" reply sent by " in m and m.split(" ")[0] in ("propose", "counter", "answer", "retry"))),
             "booked": _first(log, lambda m: m.startswith("meeting booked"))}
 
 
@@ -62,7 +63,7 @@ def compute(run: dict, drafts: dict, s2: dict, crm: list, now: datetime) -> dict
     times = [thread_times(th) for th in threads]
     booked = [r for r in crm if r.get("outcome") == "booked"]
 
-    replied = reply("interested", "maybe", "not_interested")
+    replied = reply("interested", "maybe", "not_interested", "question", "opt_out")
     funnel = [
         ("headlines", "Funding headlines read", disc.get("headlines")),
         ("rubric1", "Passed Rubric 1 (Series A–C, B2B)", disc.get("passed_rubric1")),
@@ -126,5 +127,5 @@ def compute(run: dict, drafts: dict, s2: dict, crm: list, now: datetime) -> dict
           "positive_rate": _rate(reply("interested", "maybe"), len(sent))}
     return {"funnel": [{"key": k, "label": lbl, "n": n} for k, lbl, n in funnel],
             "targets": targets, "sequence1": s1,
-            "outcomes": {o: sum(1 for r in outcomes if r["outcome"] == o) for o in ("booked", "not_interested", "handed_off")},
+            "outcomes": {o: sum(1 for r in outcomes if r["outcome"] == o) for o in ("booked", "not_interested", "opted_out", "no_response", "handed_off")},
             "open_threads": sum(1 for th in threads if not th.get("outcome"))}

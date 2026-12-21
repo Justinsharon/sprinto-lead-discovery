@@ -109,3 +109,19 @@ GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
 PUBLIC_URL = (os.environ.get("LEADS_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
 GMAIL_POLL_SECONDS = int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "300"))   # how often to look for replies
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
+
+# Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)
+# Addresses (or @domains) you send test emails to; only their conversations can be reset from the dashboard.
+TEST_EMAILS = [x.strip().lower() for x in os.environ.get("LEADS_TEST_EMAILS", "").split(",") if x.strip()]
+
+
+def is_test_address(email: str) -> bool:
+    e = (email or "").strip().lower()
+    return bool(e) and any(e == t or (t.startswith("@") and e.endswith(t)) for t in TEST_EMAILS)
+
+
+AUTOPILOT = os.environ.get("LEADS_AUTOPILOT", "1") not in ("0", "false", "off")   # default; the dashboard switch wins
+MAX_AUTO_EMAILS = int(os.environ.get("LEADS_MAX_AUTO_EMAILS", "6"))     # per thread, then a person takes over
+MAX_NUDGES = int(os.environ.get("LEADS_MAX_NUDGES", "2"))               # follow-ups after silence, then close
+LATER_DAYS = int(os.environ.get("LEADS_LATER_DAYS", "60"))              # "check back later" with no date given
+BUFFER_MINUTES = int(os.environ.get("LEADS_BUFFER_MINUTES", "15"))       # never two calls back to back

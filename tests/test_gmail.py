@@ -162,3 +162,48 @@ def test_only_an_approved_draft_can_be_sent(tmp_path):
         rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")
     with pytest.raises(ValueError, match="To address"):
         rv.ready_to_send("ledgerly.test", "not-an-email")
+
+
+def test_booking_checks_the_calendar_and_invites_them(tmp_path):
+    from sprinto_leads.gmail import CAL_SCOPE, SlotClash
+
+    class Cal(FakeGoogle):
+        def __init__(self, busy=()):
+            super().__init__(scope=SCOPES)
+            self.busy, self.events = list(busy), []
+
+        def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+            if "/calendar/v3/" in url:
+                if method == "GET":
+                    return Resp(200, {"items": self.busy})
+                self.events.append({"params": params, "body": json})
+                return Resp(200, {"id": "ev1", "htmlLink": "https://calendar.test/ev1", "hangoutLink": "https://meet.test/x"})
+            return super().request(method, url, params, json, headers, timeout)
+
+    g = Cal()
+    gm, _ = connected(tmp_path, g)
+    assert gm.can_book and gm.status()["calendar"]
+    res = gm.book("2026-12-23T09:30:00Z", 30, "mira@ledgerly.test", "Sprinto <> Ledgerly", "intro")
+    assert res == {"event_id": "ev1", "link": "https://calendar.test/ev1", "meet": "https://meet.test/x"}
+    ev = g.events[0]
+    assert ev["params"]["sendUpdates"] == "all" and ev["body"]["attendees"] == [{"email": "mira@ledgerly.test"}]
+    assert ev["body"]["conferenceData"]["createRequest"]["conferenceSolutionKey"]["type"] == "hangoutsMeet"
+    g.busy = [{"status": "confirmed", "start": {"dateTime": "2026-12-23T09:00:00Z"}}]   # a call right before
+    with pytest.raises(SlotClash):
+        gm.book("2026-12-23T09:30:00Z", 30, "mira@ledgerly.test", "t", "d")
+
+
+def test_mail_only_sign_in_still_works_but_cannot_book(tmp_path):
+    from sprinto_leads.gmail import MAIL_SCOPES
+    gm, _ = connected(tmp_path, FakeGoogle(scope=MAIL_SCOPES))
+    assert gm.connected and not gm.can_book
+    with pytest.raises(GmailAuth, match="Calendar"):
+        gm.book("2026-12-23T09:30:00Z", 30, "a@b.test", "t", "d")
+
+
+def test_strip_quoted_drops_signature_and_footer():
+    from sprinto_leads.gmail import strip_quoted
+    text = "Sounds good, Tuesday works.\n\n________________________________\nThis email is confidential.\n_____"
+    assert strip_quoted(text) == "Sounds good, Tuesday works."
+    assert strip_quoted("Yes please.\n-- \nAsha\nHead of Eng") == "Yes please."
+    assert strip_quoted("Pros - fast\nCons - none") == "Pros - fast\nCons - none"

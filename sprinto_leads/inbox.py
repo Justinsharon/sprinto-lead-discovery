@@ -56,7 +56,8 @@ def feed(lid: str, reviewer, scheduler, log=print) -> int:
         with LOCK:
             d = reviewer.book.data[lid]
             item = next((m for m in d.get("inbox") or [] if not m["fed"] and not m["bounce"] and m["text"]), None)
-            sent = {"to": (d.get("sent") or {}).get("to"), "subject": (d.get("final") or {}).get("subject")}
+            sent = {"to": (d.get("sent") or {}).get("to"), "subject": (d.get("final") or {}).get("subject"),
+                    "body": (d.get("final") or {}).get("body")}
         if not item:
             return n
         if scheduler.started(lid):

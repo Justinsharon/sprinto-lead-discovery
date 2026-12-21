@@ -30,10 +30,14 @@ services:
         sync: false
       - key: LEADS_TIMEZONE
         value: Asia/Kolkata
-      - key: LEADS_WORK_HOURS           # used only when no Calendly token is set
+      - key: LEADS_WORK_HOURS           # intro calls only on weekdays inside these hours
         value: "10-18"
       - key: LEADS_SILENCE_DAYS
         value: "3"
+      - key: LEADS_TEST_EMAILS          # your own test addresses (comma-separated); their threads can be reset
+        sync: false
+      - key: LEADS_AUTOPILOT            # 1: the agent sends replies and books by itself; 0: asks you first
+        value: "1"
       - key: LEADS_LLM_PROVIDER
         value: openrouter
       - key: LEADS_MODEL_FAST

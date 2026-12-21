@@ -106,37 +106,48 @@ its disagreement score and the lessons drawn from it go to three tables, created
 Without `DATABASE_URL` they stay in `data/feedback.json`. On Render, use Supabase's **Session pooler**
 string (Render has no IPv6, which Supabase's direct string needs) or Neon's string with `sslmode=require`.
 
-## Sequence 2: schedule the call
+## Sequence 2: the reply agent
 
-Once an email is marked sent, the lead's drawer shows **Schedule the call**. Their reply comes in from Gmail by
-itself (see below), or you paste it in, and a LangGraph agent (`sprinto_leads/sequence2.py`) takes it from there:
+You approve and send the first email; from their reply on, a LangGraph agent (`sprinto_leads/sequence2.py`)
+runs the conversation in the same Gmail thread until it ends. Their reply comes in from Gmail by itself (see
+below), or you paste it in.
 
-- **Interested / maybe / a new time asked for:** it checks free times (your Calendly when `CALENDLY_TOKEN` is
-  set, otherwise `LEADS_WORK_HOURS` in `LEADS_TIMEZONE`), drafts a reply with 2–3 times on different days, and
-  stops for you. You edit it and press **Send in the thread** (Gmail connected), or send it from your own
-  mail and press **Mark as sent**.
-- **They pick a time:** it re-checks that the time is still free, then gives you a **Book on Calendly** link for
-  that exact slot, prefilled with their name and email. You book it and press **Mark as booked**; the CRM
-  (`data/crm.json`) is updated.
-- **Not interested:** logged and closed. **Unclear, silent for `LEADS_SILENCE_DAYS` working days, or 3 rounds
-  without a time:** handed back to you with the reason.
+| They say | The agent |
+|---|---|
+| Interested, or asks for a time | checks your free times and offers 2–3 on different days |
+| A question ("do you cover ISO 27001?") | answers from the knowledge pack, then offers times |
+| Picks a time | re-checks it is free, books it in Google Calendar with a Meet link (they get the invite), confirms by email |
+| Maybe / not now / later | a kind reply with no times, then checks in on the date they gave (or in `LEADS_LATER_DAYS`) |
+| Not interested | a short, gracious close; CRM updated |
+| Unsubscribe / stop emailing | no reply; added to the do-not-contact list (`data/suppressed.json`) |
+| Out of office | waits for them to be back |
+| Silence | a nudge after `LEADS_SILENCE_DAYS` working days, at most `LEADS_MAX_NUDGES` (2), then closes as no response |
 
-The agent carries six fields per lead (`reply_status`, `calendar_checked`, `times_proposed`, `reply_round`,
-`meeting_status`, `crm_logged`), shown in the drawer and saved in `data/sequence2.sqlite`, so a restart resumes
-each conversation. A slot is never offered twice. Calendar timeouts are retried 3 times, then escalated; a
-refused Calendly token escalates at once. It never sends email or books on its own.
+Replies are written in their language and in the voice of your first email, acknowledge what they said, and
+stay under ~110 words. Facts come only from the knowledge pack: `sprinto_leads/knowledge.md` (the case and
+decks) plus sprinto.com pages (`LEADS_KNOWLEDGE_URLS`, cached a day). Times offered are weekdays inside
+`LEADS_WORK_HOURS` (10–18) in `LEADS_TIMEZONE` (IST), from Calendly when `CALENDLY_TOKEN` is set.
+
+**It hands the thread to you** (with the reason) when they ask about pricing, contracts, security
+questionnaires or anything the knowledge pack doesn't answer, when they're upset, when the reply is unclear,
+after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails. Each email and each booking
+happens once only, even after a restart.
+
+**Autopilot** (header switch; default from `LEADS_AUTOPILOT`, on) lets it send and book by itself. Off, or
+without Gmail, it stops before every reply and booking for you to approve, as before. The drawer shows the
+whole conversation; **Reset this test** clears a test thread, only for addresses listed in `LEADS_TEST_EMAILS`.
 
 ## Send from Gmail and get replies in by themselves
 
 With a Google OAuth client set on the host, the header shows **Connect Gmail**. Sign in once with Google
-and allow *send* and *read*. Then:
+and allow *send*, *read* and *calendar events* (to book the meetings). Then:
 
 - An approved draft gets **Send from Gmail**. One click (and a confirm) sends it from your address; nothing
   is ever sent without that click, and only the approved text goes out.
 - Every few minutes (`LEADS_GMAIL_POLL_SECONDS`, default 300) the server reads the threads of emails sent this
   way. A new message from the prospect shows under **Replies in the Gmail thread** and goes straight to the
   scheduling agent, so there's nothing to paste. Bounces are flagged instead. **Check replies** looks now.
-- The agent's proposed times get **Send in the thread**: same Gmail thread, as a reply to their message.
+- The agent's replies go out in the same Gmail thread, as a reply to their message.
 
 The refresh token is saved in `data/gmail.json` (owner-only file on the host's private disk), never in the
 repo or the API. **Disconnect** revokes it. Without Gmail connected, everything works as before.
@@ -144,14 +155,16 @@ repo or the API. **Disconnect** revokes it. Without Gmail connected, everything 
 **Set it up (once, about 10 minutes):**
 
 1. In [Google Cloud console](https://console.cloud.google.com/) create a project, then *APIs & Services →
-   Library →* enable **Gmail API**.
-2. *OAuth consent screen:* External, app name, your email; add the scopes `gmail.send` and `gmail.readonly`;
+   Library →* enable **Gmail API** and **Google Calendar API**.
+2. *OAuth consent screen:* External, app name, your email; add the scopes `gmail.send`, `gmail.readonly` and
+   `calendar.events`;
    add your own Gmail address under **Test users**.
 3. *Credentials → Create credentials → OAuth client ID → Web application.* Authorized redirect URI:
    `https://<your-app>.onrender.com/oauth/google/callback`.
 4. In Render, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from that client. (Render's own
    `RENDER_EXTERNAL_URL` is used to build the redirect URI; set `LEADS_PUBLIC_URL` to override it.)
-5. Open the dashboard and press **Connect Gmail**.
+5. Open the dashboard and press **Connect Gmail**. (Connected before calendar booking existed? Press
+   **Allow Calendar** in the header.)
 
 While the consent screen is in *Testing*, Google expires the sign-in after 7 days, so press Connect Gmail
 again each week (the header says when). Publishing the app removes that limit.

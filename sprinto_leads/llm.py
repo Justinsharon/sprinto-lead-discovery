@@ -153,6 +153,16 @@ class LLM:
                 )
                 data = r.json()
                 if "error" in data:
+                    if "reasoning" in body and "reasoning is mandatory" in str(data["error"]).lower():
+                        # Some models (e.g. Claude Sonnet 5.5 via OpenRouter) can't turn reasoning off:
+                        # let them think, with room for the answer on top, and retry at once.
+                        body.pop("reasoning")
+                        body["max_tokens"] = max_tokens + 1500
+                        r = requests.post(config.OPENROUTER_URL, json=body, timeout=180,
+                                          headers={"Authorization": f"Bearer {config.OPENROUTER_KEY}",
+                                                   "Content-Type": "application/json"})
+                        data = r.json()
+                if "error" in data:
                     raise LLMError(str(data["error"]))
                 self.calls += 1
                 self.cost_usd += float((data.get("usage") or {}).get("cost") or 0)

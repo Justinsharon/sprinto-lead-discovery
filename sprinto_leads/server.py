@@ -14,7 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config, inbox
-from .gmail import Gmail, GmailAuth, GmailError
+from .gmail import Gmail, GmailAuth, GmailError, SlotClash
+from .knowledge import Knowledge
+from .suppress import Suppression
 from .llm import LLM
 from .metrics import compute
 from .review import REPLY_STATUS, Reviewer
@@ -57,12 +59,51 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     cur = {}
     sched = {}
 
+    autopilot_path = data_dir / "autopilot.json"
+    suppressed = Suppression(data_dir)
+    knowledge = Knowledge(data_dir)
+
+    def autopilot() -> bool:
+        try:
+            return bool(json.loads(autopilot_path.read_text())["on"])
+        except (OSError, ValueError, KeyError):
+            return config.AUTOPILOT
+
+    def mailer(lid: str, to: str, subject: str, body: str) -> dict:
+        """The agent's only way to send: a reply in the lead's own Gmail thread, to the address that thread is with."""
+        if suppressed.has(to):
+            raise PermissionError(f"{to} asked not to be emailed")
+        _, rv = current()
+        d = rv.book.data.get(lid) or {}
+        tid = (d.get("sent") or {}).get("thread_id")
+        if not tid or (d.get("sent") or {}).get("to", "").lower() != to.lower():
+            raise PermissionError("the agent only replies inside a thread the Growth Lead started, to that address")
+        return gmail.send(to, subject, body, thread_id=tid, in_reply_to=inbox.last_message_id(d))
+
+    def booker(st: dict, slot: dict) -> dict:
+        from .sequence2 import SlotTaken
+        try:
+            return gmail.book(slot["start"], config.MEETING_MINUTES, st["contact_email"],
+                              f"Sprinto <> {st.get('company')}: intro call",
+                              "30-minute intro call about SOC 2 / ISO 27001 / GDPR readiness with Sprinto's Growth Lead.",
+                              buffer_minutes=config.BUFFER_MINUTES)
+        except SlotClash as e:
+            raise SlotTaken(str(e)) from None
+
     def scheduler():
         """Sequence 2, created on first use so a server without the LangGraph extras still serves the review queue."""
         if "s" not in sched:
             from .sequence2 import Scheduler
-            sched["s"] = Scheduler(data_dir, llm)
-        return sched["s"]
+            _, rv = current()
+            sched["s"] = Scheduler(
+                data_dir, llm, mailer=mailer if gmail.connected else None,
+                booker=booker, autopilot=lambda: autopilot() and gmail.connected,
+                knowledge=knowledge.text, lessons=lambda: current()[1].store.top_lessons(),
+                suppress=lambda email, lid: suppressed.add(email, lid))
+        s = sched["s"]
+        s.mailer = mailer if gmail.connected else None
+        s.booker = booker if gmail.connected and gmail.can_book else None
+        return s
 
     cal_check = {}
 
@@ -85,6 +126,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         from . import config
         from .calendly import Calendly
         return {"calendly": Calendly().configured, "calendly_status": calendly_status(), "timezone": config.TIMEZONE,
+                "max_nudges": config.MAX_NUDGES, "buffer_minutes": config.BUFFER_MINUTES,
                 "work_hours": config.WORK_HOURS, "meeting_minutes": config.MEETING_MINUTES,
                 "silence_days": config.SILENCE_DAYS, "max_rounds": config.MAX_ROUNDS}
 
@@ -113,6 +155,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         with check_lock:
             try:
                 res = inbox.check(gmail, rv, scheduler())
+                res["timed"] = scheduler().tick()        # follow-up dates and silence: may send email
                 gmail.last_error = None
                 return res
             except GmailError as e:
@@ -173,7 +216,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
-                                        "gmail": gmail.status(),
+                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS,
+                                        "suppressed": len(suppressed.all()),
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path.startswith("/oauth/google/"):
                 return self._oauth()
@@ -242,6 +286,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     # sends only the approved text: the browser picks the address, never the words
                     lid = body.get("lead_id", "")
                     m = reviewer.ready_to_send(lid, body.get("to") or "")
+                    if suppressed.has(m["to"]):
+                        raise PermissionError(f"{m['to']} asked not to be emailed")
                     try:
                         res = gmail.send(m["to"], m["subject"], m["body"])
                     except GmailError as e:
@@ -253,6 +299,20 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                         return self._json(200, check_inbox())
                     except GmailError as e:
                         return self._json(502, {"error": str(e)})
+                if self.path == "/api/autopilot":
+                    autopilot_path.write_text(json.dumps({"on": bool(body.get("on"))}))
+                    return self._json(200, {"autopilot": autopilot()})
+                if self.path == "/api/s2/reset":
+                    # clears a test run: the thread, its CRM row, and puts the email back to approved
+                    lid = body.get("lead_id", "")
+                    if reviewer.read_only:
+                        raise PermissionError("demo data is read-only")
+                    to = ((reviewer.book.data.get(lid) or {}).get("sent") or {}).get("to", "")
+                    if not config.is_test_address(to):
+                        return self._json(403, {"error": "only test conversations can be reset (LEADS_TEST_EMAILS)"})
+                    scheduler().reset(lid)
+                    reviewer.unsend(lid)
+                    return self._json(200, {"ok": True})
                 if self.path == "/api/gmail/disconnect":
                     gmail.disconnect()
                     return self._json(200, {"ok": True})
@@ -267,7 +327,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                         d = reviewer.book.data.get(lid) or {}
                         sent = None
                         if d.get("status") == "sent":
-                            sent = {"to": (d.get("sent") or {}).get("to"), "subject": (d.get("final") or {}).get("subject")}
+                            sent = {"to": (d.get("sent") or {}).get("to"), "subject": (d.get("final") or {}).get("subject"),
+                                    "body": (d.get("final") or {}).get("body")}
                         v = s.reply(lid, body.get("text") or "", reviewer.lead(lid), sent)
                         if v.get("reply_status") in REPLY_STATUS and d.get("status") == "sent":
                             reviewer.set_reply(lid, v["reply_status"])   # keep Sequence 1's field in step
