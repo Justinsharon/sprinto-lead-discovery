@@ -113,7 +113,7 @@ class LLM:
             if not text.strip():
                 raise LLMError("empty model reply")
             return text
-        raise LLMError(f"Gemini call failed after retries: {last}")
+        raise LLMError(config.redact(f"Gemini call failed after retries: {last}"))
 
     def _gemini_pick(self, wanted: str) -> str:
         """The configured model is not offered to this key: use the newest model of the same kind."""
@@ -164,7 +164,7 @@ class LLM:
             except (requests.RequestException, LLMError, ValueError, KeyError) as e:
                 last = e
                 time.sleep(2 * (attempt + 1))
-        raise LLMError(f"LLM call failed after retries: {last}")
+        raise LLMError(config.redact(f"LLM call failed after retries: {last}"))
 
 
 def parse_json(text: str):

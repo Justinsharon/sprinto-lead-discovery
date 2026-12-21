@@ -5,13 +5,23 @@ import os
 # Three routes: the Claude API (Anthropic SDK), Gemini (Google's Gemini API) or OpenRouter.
 # Default: Claude when ANTHROPIC_API_KEY is set, Gemini when GEMINI_API_KEY is set, else OpenRouter.
 # LEADS_LLM_PROVIDER=anthropic|gemini|openrouter, or the --llm flag, forces a route.
-ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()   # .strip(): a pasted key often ends in a newline
 # Gemini: the key comes from GEMINI_API_KEY, or from a network secret on
 # generativelanguage.googleapis.com (header x-goog-api-key) that the proxy puts in place of this dummy.
-GEMINI_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "set-by-proxy"
+GEMINI_KEY = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip() or "set-by-proxy"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "set-by-proxy")
+OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip() or "set-by-proxy"
+
+
+def redact(text: str) -> str:
+    """Remove any configured key from a message before it is logged or stored (errors can echo headers)."""
+    for key in (ANTHROPIC_KEY, GEMINI_KEY, OPENROUTER_KEY, os.environ.get("HUNTER_API_KEY", "").strip()):
+        if key and key != "set-by-proxy" and len(key) >= 8:
+            text = text.replace(key, "[key redacted]")
+    return text
+
+
 DEFAULT_MODELS = {
     "anthropic": ("claude-haiku-5-5", "claude-sonnet-5-5"),
     "gemini": ("gemini-2.5-flash", "gemini-2.5-pro"),

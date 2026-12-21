@@ -26,7 +26,7 @@ class HunterUnavailable(RuntimeError):
 class Hunter:
     def __init__(self, session: requests.Session | None = None, max_calls: int | None = None):
         self.session = session or requests.Session()
-        self.key = os.environ.get("HUNTER_API_KEY", "")
+        self.key = os.environ.get("HUNTER_API_KEY", "").strip()
         self.calls, self.max_calls = 0, config.HUNTER_MAX_CALLS if max_calls is None else max_calls
         self.disabled_reason = ""
 
