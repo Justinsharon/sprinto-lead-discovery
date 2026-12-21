@@ -397,3 +397,17 @@ def test_a_time_more_than_30_days_out_becomes_a_follow_up(tmp_path):
     v = s.reply("c1", "Let's talk in March", LEAD, SENT)
     assert booker.booked == [] and v["reply_kind"] == "maybe" and v["follow_up_at"] < far.date().isoformat()
     assert s.llm.writes[-1]["times"] == []
+
+
+def test_a_bounced_invite_aborts_the_booking_and_hands_off(tmp_path):
+    from sprinto_leads import inbox
+    s, mail, _, _, _, alerts, _ = booked(tmp_path, [])
+
+    class G:
+        def bounces(self, since):
+            return [{"id": "x1", "at": datetime.now(timezone.utc).timestamp() + 5, "subject": "Delivery Status Notification (Failure)",
+                     "text": "Invitation: Sprinto <> Ledgerly: intro call. Address not found: mira@ledgerly.test"}]
+    hit = inbox.check_invite_bounces(G(), s, tmp_path / "seen.json")
+    v = s.view("b1")
+    assert hit == ["b1"] and v["outcome"] == "handed_off" and "bounced" in v["handoff_reason"] and alerts
+    assert inbox.check_invite_bounces(G(), s, tmp_path / "seen.json") == []     # each bounce acts once

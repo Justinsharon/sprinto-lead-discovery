@@ -83,7 +83,8 @@ HUNTER_DOMAIN_LIMIT = int(os.environ.get("LEADS_HUNTER_DOMAIN_LIMIT", "10"))  # 
 HUNTER_MAX_CALLS = int(os.environ.get("LEADS_HUNTER_MAX_CALLS", "26"))   # 2 per shortlisted company at most
 
 # --- Drafts and the feedback loop -------------------------------------------------
-LESSONS_IN_PROMPT = 6       # top lessons applied to each new draft
+LESSONS_IN_PROMPT = 5       # top lessons retrieved for each new draft (Session 3: top 5)
+RETRIEVAL_FLOOR = 0.2       # a lesson scoring below this is not put in the prompt
 EXAMPLES_IN_PROMPT = 2      # before/after examples applied to each new draft
 MAX_LESSONS = 15            # memory cap; weakest lessons fall off
 PERSONAL_FACTS_TARGET = 3   # a draft that uses 3+ verified facts about the company scores 100
@@ -108,7 +109,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
 PUBLIC_URL = (os.environ.get("LEADS_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
-GMAIL_POLL_SECONDS = max(10, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "20")))   # how often to look for replies
+GMAIL_POLL_SECONDS = max(5, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "10")))   # how often to look for replies
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)

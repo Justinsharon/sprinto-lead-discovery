@@ -20,8 +20,12 @@ from .research import research
 ORDER = {"qualify": 0, "review": 1, "drop": 2, "disqualified": 3, "unresolved": 4}
 
 
-def log(msg):
+TRACE: list = []   # the research replay: every step of a run, in order, with its time and company
+
+
+def log(msg, phase="run", lead=None, **detail):
     print(time.strftime("%H:%M:%S"), msg, flush=True)
+    TRACE.append({"at": round(time.time(), 2), "phase": phase, "lead": lead, "msg": msg.strip(), **detail})
 
 
 def discover_only(out_dir: Path, days: int) -> int:
@@ -37,6 +41,7 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     fetcher, llm = fetcher or Fetcher(), llm or LLM()
     hunter = hunter or Hunter()
     started = datetime.now(timezone.utc)
+    TRACE.clear()
     discovery = {"mode": "domains" if domains else "funding_feeds"}
 
     if targets is not None:   # injected (tests, demo)
@@ -53,18 +58,22 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     else:
         fresh = read_feeds(fetcher, days)
         items = update_pool(out_dir / "headline_pool.json", fresh, days)
-        log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days")
+        log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days", "discover",
+            feeds=sorted({i.get("feed") or i.get("source") or "" for i in fresh}))
         rows = triage(items, llm)
         n = fill_rounds(rows, fetcher, llm)
         if n:
-            log(f"rubric 1: round read from the funding article for {n} headlines that did not name it")
+            log(f"rubric 1: round read from the funding article for {n} headlines that did not name it", "rubric1")
         kept, rubric1_dropped = rubric1(rows)
-        log(f"rubric 1: {len(kept)} Series A-C B2B software companies, {len(rubric1_dropped)} headlines dropped")
+        log(f"rubric 1: {len(kept)} Series A-C B2B software companies, {len(rubric1_dropped)} headlines dropped", "rubric1",
+            kept=[r.get("company") for r in kept][:50])
         discovery.update(headlines=len(items), passed_rubric1=len(kept))
         targets = []
         for row in kept[:max_companies]:
+            fetcher.context = row.get("company") or ""
             t = resolve(row, fetcher, llm)
-            log(f"  {t['company']}: domain {t['domain'] or 'NOT FOUND'}")
+            log(f"  {t['company']}: domain {t['domain'] or 'NOT FOUND'}", "resolve", t["company"],
+                headline=(t.get("news") or {}).get("headline"), domain_source=t.get("domain_source"))
             targets.append(t)
 
     leads = []
@@ -74,7 +83,8 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
                           "flags": ["add the domain by hand and re-run with --domains"], "fields": {}, "pages": [],
                           "rejected": [], "fetches_used": 0, "score": None})
             continue
-        log(f"researching {t['company']} ({t['domain']})")
+        fetcher.context = t["company"]
+        log(f"researching {t['company']} ({t['domain']})", "research", t["company"])
         try:
             lead = research(t, fetcher, llm)
         except Exception as e:  # one bad site must not stop the Monday list
@@ -85,14 +95,21 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
                 lead.update(find_contact(lead, fetcher, llm))
             except Exception as e:
                 lead.update(contact=None, alternates=[], needs_human=True, email=None, contact_error=str(e))
+            log(f"  contact: {(lead.get('contact') or {}).get('name') or 'none found on the site'}", "contact",
+                t["company"], title=(lead.get("contact") or {}).get("title"), rung=(lead.get("contact") or {}).get("rung"),
+                pages=[p.get("url") if isinstance(p, dict) else p for p in lead.get("contact_pages") or []][:8])
             got = enrich(lead, hunter)          # Hunter.io: more people, verified work emails
+            log(f"  email: {(got.get('email') or {}).get('address') and 'found' or 'not found'} "
+                f"({(got.get('email') or {}).get('method') or got['hunter'].get('note') or ''})", "email", t["company"])
             lead.update(got)
             if not got["hunter"]["used"]:
                 lead.setdefault("flags", []).append(f"Hunter.io not used: {got['hunter']['note']}")
         lead["status"] = "not_contacted"
         lead.pop("article_text", None)
         log(f"  -> {lead['verdict']} {(lead.get('score') or {}).get('total', '')} "
-            f"{(lead.get('contact') or {}).get('name', '')}")
+            f"{(lead.get('contact') or {}).get('name', '')}", "score", t["company"], verdict=lead["verdict"],
+            score=(lead.get("score") or {}).get("total"), short_circuit=lead.get("short_circuit"),
+            fields={k: (v.get("value") if isinstance(v, dict) else v) for k, v in (lead.get("fields") or {}).items()})
         leads.append(lead)
 
     leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
@@ -112,6 +129,10 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         "rubric1_dropped": [{k: r.get(k) for k in ("headline", "company", "round", "rubric1_drop", "url")}
                             for r in rubric1_dropped][:200],
         "fetch_log": fetcher.log,
+        "trace": sorted(TRACE + [{"at": f.get("at"), "phase": "fetch", "lead": f.get("lead") or None,
+                                  "msg": f"{'read' if f.get('ok') else 'could not read'} {f['url']}",
+                                  "status": f.get("status"), "reason": f.get("reason")}
+                                 for f in fetcher.log if f.get("at")], key=lambda e: e["at"] or 0),
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     if not (extra or {}).get("demo"):

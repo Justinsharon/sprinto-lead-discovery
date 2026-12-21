@@ -210,6 +210,19 @@ class Gmail:
                         "bounce": bool(BOUNCE.search(addr))})
         return sorted(out, key=lambda x: x["at"])
 
+    def bounces(self, since: float) -> list[dict]:
+        """Delivery failures (mailer-daemon / postmaster) received since `since` (epoch seconds), any thread.
+        A calendar invite that bounces lands here, not in the prospect's thread."""
+        q = f"from:(mailer-daemon OR postmaster) after:{int(since)}"
+        ids = [m["id"] for m in self._get("/messages", q=q, maxResults=20).get("messages", [])]
+        out = []
+        for i in ids:
+            m = self._get(f"/messages/{i}", format="full")
+            h = {x["name"].lower(): x["value"] for x in m.get("payload", {}).get("headers", [])}
+            out.append({"id": i, "at": int(m.get("internalDate", 0)) / 1000, "subject": h.get("subject", ""),
+                        "text": _plain(m.get("payload", {}))[:6000]})
+        return out
+
     # --- calendar ----------------------------------------------------------------------------------
     def book(self, start_iso: str, minutes: int, attendee: str, title: str, description: str,
              buffer_minutes: int = 15) -> dict:

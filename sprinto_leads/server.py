@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config, inbox
-from .hubspot import HubSpot
+from .hubspot import HubSpot, status_of
 from .gmail import Gmail, GmailAuth, GmailError, SlotClash
 from .knowledge import Knowledge
 from .suppress import Suppression
@@ -104,12 +104,11 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
 
     alerts_path = data_dir / "alerts.json"
 
-    def notify(st: dict, reason: str):
-        """Hand-off alert: an email to the Growth Lead (Session 3: email for internal alerts only), once per hand-off."""
+    def alert(key: str, subject: str, body: str):
+        """An email to the Growth Lead (Session 3: email only for internal alerts), sent once per key."""
         to = config.ALERT_EMAIL or gmail.email
         if not gmail.connected or not to:
             return
-        key = f"{st.get('lead_id')}:{len(st.get('history') or [])}"
         try:
             sent = json.loads(alerts_path.read_text())
         except (OSError, ValueError):
@@ -117,12 +116,15 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         if key in sent:
             return
         base = config.PUBLIC_URL or os.environ.get("RENDER_EXTERNAL_URL", "")
-        body = (f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} needs you.\n\n"
-                f"Why: {reason}\n\nTheir latest reply:\n{(st.get('last_reply') or '')[:1500]}\n\n"
-                f"The agent has not replied. Open the conversation: {base}/dashboard/")
-        gmail.send(to, f"Needs you: {st.get('company')}", body)
+        gmail.send(to, subject, body + f"\n\nOpen the dashboard: {base}/dashboard/")
         sent[key] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         alerts_path.write_text(json.dumps(sent, indent=1))
+
+    def notify(st: dict, reason: str):
+        """Hand-off: a thread needs her."""
+        alert(f"{st.get('lead_id')}:{len(st.get('history') or [])}", f"Needs you: {st.get('company')}",
+              f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} needs you.\n\nWhy: {reason}\n\n"
+              f"Their latest reply:\n{(st.get('last_reply') or '')[:1500]}\n\nThe agent has not replied.")
 
     def scheduler():
         """Sequence 2, created on first use so a server without the LangGraph extras still serves the review queue."""
@@ -192,6 +194,10 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             try:
                 res = inbox.check(gmail, rv, scheduler())
                 res["timed"] = scheduler().tick()        # follow-up dates and silence: may send email
+                try:
+                    res["invite_bounces"] = inbox.check_invite_bounces(gmail, scheduler(), data_dir / "bounces_seen.json")
+                except GmailError:
+                    res["invite_bounces"] = []
                 gmail.last_error = None
                 return res
             except GmailError as e:
@@ -224,7 +230,14 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if d.get("status") != "sent" or not to or (only and lid != only):
                     continue
                 view = s.view(lid) if s.started(lid) else None
-                out[lid] = hub.sync(lid, rv.lead(lid) or {}, d, view, test=config.is_test_address(to))
+                out[lid] = rec = hub.sync(lid, rv.lead(lid) or {}, d, view, test=config.is_test_address(to))
+                if rec.get("error"):              # retry table: update_crm failed -> escalate, a person logs it
+                    try:
+                        alert(f"crm:{lid}:{rec['error'][:60]}", f"Not logged in HubSpot: {(rv.lead(lid) or {}).get('company') or lid}",
+                              f"HubSpot refused the update for {lid}: {rec['error']}\n\nIt retries on every change; "
+                              f"press Retry HubSpot in the lead's drawer, or log it in HubSpot by hand.")
+                    except Exception:
+                        pass
         return out
 
     def hub_forever():
@@ -280,6 +293,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             if self.path.startswith("/api/state"):
                 run, reviewer = current()
                 s2 = {} if reviewer.read_only else scheduler().state()
+                if hub.configured:                # crm_logged means the CRM itself has it, not just our own file
+                    for lid, t in s2.items():
+                        r = hub.record(lid)
+                        t["crm_logged_local"] = bool(t.get("crm_logged"))
+                        t["crm_logged"] = (bool(t.get("crm_logged")) and not r.get("error")
+                                           and r.get("status") == (status_of(t) or "email_sent"))
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),

@@ -1,5 +1,6 @@
 """Polite fetcher. Every fetch is recorded, including the ones that fail silently elsewhere:
 Cloudflare challenges, JavaScript-only shells, robots.txt refusals and empty pages."""
+import time
 from dataclasses import dataclass, field
 from urllib import robotparser
 from urllib.parse import urljoin, urlparse
@@ -24,6 +25,7 @@ class Fetcher:
     session: requests.Session = field(default_factory=requests.Session)
     _robots: dict = field(default_factory=dict)
     log: list = field(default_factory=list)
+    context: str = ""          # the company being researched: tags each fetch for the research replay
 
     def __post_init__(self):
         self.session.headers.update({"User-Agent": config.USER_AGENT, "Accept-Language": "en"})
@@ -42,7 +44,8 @@ class Fetcher:
 
     def get(self, url: str) -> Page:
         page = self._get(url)
-        self.log.append({"url": url, "ok": page.ok, "status": page.status, "reason": page.reason})
+        self.log.append({"url": url, "ok": page.ok, "status": page.status, "reason": page.reason,
+                         "at": round(time.time(), 2), "lead": self.context, "chars": len(page.text or "")})
         return page
 
     def _get(self, url: str) -> Page:

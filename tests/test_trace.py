@@ -1,0 +1,28 @@
+import json
+
+from sprinto_leads import pipeline
+
+
+class F:
+    log = []
+    context = ""
+
+
+class L:
+    calls, cost_usd = 0, 0.0
+
+
+class H:
+    calls, max_calls, disabled_reason = 0, 0, "off"
+
+
+def test_run_writes_an_ordered_trace_without_fetching(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "draft_pending", lambda *a, **k: 0)
+    f = F()
+    f.log = [{"url": "https://ex.test/", "ok": True, "status": 200, "reason": "", "at": 1.0, "lead": "Ex"}]
+    path = pipeline.run(tmp_path, 5, 7, fetcher=f, llm=L(), hunter=H(), extra={"demo": True},
+                        targets=[{"company": "Ex", "domain": None, "news": {}}])
+    t = json.loads(path.read_text())["trace"]
+    assert [e["at"] for e in t] == sorted(e["at"] for e in t)
+    assert any(e["phase"] == "fetch" and e["lead"] == "Ex" for e in t)
+    assert any("wrote" in e["msg"] for e in t) is False      # the trace is saved before the final line

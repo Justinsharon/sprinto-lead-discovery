@@ -73,3 +73,45 @@ def feed(lid: str, reviewer, scheduler, log=print) -> int:
         if v.get("reply_status") in REPLY_STATUS and v["reply_status"] != "no_reply":
             reviewer.set_reply(lid, v["reply_status"])
         n += 1
+
+
+def booked_at(view: dict) -> float | None:
+    for e in reversed(view.get("log") or []):
+        if e.get("msg", "").startswith(("meeting booked on the calendar", "meeting moved on the calendar")):
+            return datetime.fromisoformat(e["at"]).timestamp()
+    return None
+
+
+def check_invite_bounces(gmail, scheduler, seen_path, log=print) -> list[str]:
+    """A bounced calendar invite arrives as a delivery failure in its own thread. Match it to a booked
+    call (the guest's address, and the company's name when several calls share one address) and abort."""
+    import json
+    booked = {lid: v for lid, v in scheduler.state().items()
+              if v.get("outcome") == "booked" and (v.get("booking") or {}).get("event_id") and not v.get("pending")}
+    if not booked:
+        return []
+    try:
+        seen = set(json.loads(seen_path.read_text()))
+    except (OSError, ValueError):
+        seen = set()
+    since = min(t for t in (booked_at(v) for v in booked.values()) if t) if any(booked_at(v) for v in booked.values()) else None
+    if since is None:
+        return []
+    hit = []
+    for b in gmail.bounces(since - 60):
+        if b["id"] in seen:
+            continue
+        seen.add(b["id"])
+        text = (b["subject"] + "\n" + b["text"]).lower()
+        for lid, v in booked.items():
+            email = (v.get("contact_email") or "").lower()
+            shared = sum(1 for x in booked.values() if (x.get("contact_email") or "").lower() == email) > 1
+            company = (v.get("company") or "").lower()
+            t0 = booked_at(v) or 0
+            if email and email in text and b["at"] >= t0 - 60 and (not shared or (company and company in text)):
+                scheduler.invite_bounced(lid, f"delivery to {email} failed")
+                log(f"invite for {lid} bounced: booking aborted")
+                hit.append(lid)
+                break
+    seen_path.write_text(json.dumps(sorted(seen)))
+    return hit

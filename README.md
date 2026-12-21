@@ -150,7 +150,7 @@ and allow *send*, *read* and *calendar events* (to book the meetings). Then:
 
 - An approved draft gets **Send from Gmail**. One click (and a confirm) sends it from your address; nothing
   is ever sent without that click, and only the approved text goes out.
-- Every 20 seconds (`LEADS_GMAIL_POLL_SECONDS`, minimum 10) the server reads the threads of emails sent this
+- Every 10 seconds (`LEADS_GMAIL_POLL_SECONDS`, minimum 5) the server reads the threads of emails sent this
   way. A new message from the prospect shows under **Replies in the Gmail thread** and goes straight to the
   scheduling agent, so there's nothing to paste. Bounces are flagged instead. **Check replies** looks now.
 - The agent's replies go out in the same Gmail thread, as a reply to their message.
@@ -194,6 +194,34 @@ HubSpot meeting too. Add the `crm.objects.owners.read` scope to the key to have 
 to you, so the meetings also show under your own activities. Test conversations get "(test)" in the
 deal name.
 
+
+### The research trace
+
+Each run saves a `trace` in `leads.json`: every step in order, with its time and the company it was for. The steps are:
+
+- feeds read and headlines found;
+- the rubric 1 cut;
+- the domain found for each company;
+- each page read or refused, with the HTTP status;
+- the fields and score;
+- the contact found and how their email was found.
+
+The research replay in the dashboard plays this trace back. Runs from before this change have no trace; for those, the replay builds the steps from `fetch_log` and the lead pages.
+
+### A bounced calendar invite
+
+If Google's mail system bounces the calendar invite for a booked call, the agent:
+
+- takes the booking off the thread;
+- hands the thread to the Growth Lead and emails her;
+- updates the CRM.
+
+It does not retry, because a bounced address will bounce again (Session 4's retry table: "abort immediately").
+
+### CRM failures
+
+If a HubSpot sync fails, the Growth Lead gets one email for each company and error. The dashboard shows "logged in CRM" only when HubSpot holds the deal's current status.
+
 ## The review gate and the feedback loop
 
 Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.
@@ -220,6 +248,21 @@ Every field the model fills carries a verbatim quote and its URL. Code checks th
 page; if it isn't, the claim is thrown out and listed in the dashboard.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the evidence map, the limits and why each decision was made.
+
+### Which lessons a draft gets (retrieval)
+
+Each new draft gets at most 5 lessons, picked for that company:
+
+1. **Filter by segment.** A segment is the funding band: seed, Series A, Series B or Series C and later. A lesson learned in another segment is left out, unless 2 or more reviews confirmed it, which makes it a general rule.
+2. **Score.** Each remaining lesson is scored on:
+   - structured matches: same segment, same ladder rung and same regulated sector as the reviews it came from;
+   - a BM25 keyword match between the rule and the company's buyer, sector and news;
+   - how many reviews support it.
+3. **Rerank and cut.** The top 5 are kept. A lesson that scores under the floor (`RETRIEVAL_FLOOR`, 0.2) is left out, even if that leaves fewer than 5.
+
+This is hybrid search in the structured plus keyword sense. It does not use semantic embeddings, because this deployment has no embedding API.
+
+Before/after examples are chosen the same way: same segment and rung first, then the most recent.
 
 ## Demo Day settings
 

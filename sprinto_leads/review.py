@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import config
 from .drafts import write_draft
-from .feedback import LOCK, Store, disagreement, series
+from .feedback import LOCK, Store, disagreement, sectors_of, segment_of, series
 
 EMAIL_RE = re.compile(r"[^@\s<>,;\"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}")
 
@@ -61,7 +61,7 @@ def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=pri
         if last and last["lessons_version"] >= store.version and last.get("contact") == to and not only:
             continue   # up to date: same lessons, same addressee (a new POC needs a new draft)
         try:
-            v = write_draft(lead, llm, store.top_lessons(), store.examples_for(lead), store.version)
+            v = write_draft(lead, llm, store.lessons_for(lead), store.examples_for(lead), store.version)
         except Exception as e:  # model down: keep the old draft, say why
             book.data.setdefault(lid, {"versions": [], "status": "pending"})["error"] = str(e)[:200]
             book.save()
@@ -116,6 +116,7 @@ class Reviewer:
             rec = self.store.add_record({
                 "lead_id": lid, "company": lead["company"], "action": action, "reason": reason,
                 "rung": (lead.get("contact") or {}).get("rung"), "round": (lead.get("news") or {}).get("round"),
+                "segment": segment_of(lead), "sectors": sorted(sectors_of(lead)),
                 "draft_version": before["v"], "lessons_version": before["lessons_version"],
                 "lessons_applied": before.get("lessons_applied", []),
                 "before": {"subject": before["subject"], "body": before["body"]},

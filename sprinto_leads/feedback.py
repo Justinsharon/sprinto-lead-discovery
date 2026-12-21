@@ -4,7 +4,7 @@ Signal:   approve as-is, edit and approve, or reject.
 Capture:  the exact before/after text, the action, the reason and the disagreement score.
 Store:    review records (before/after pairs) and the lessons drawn from them: Postgres (Supabase or Neon)
           when DATABASE_URL is set, else data/feedback.json.
-Retrieve: the strongest lessons and the most relevant before/after examples.
+Retrieve: per lead, filter lessons by segment, score them (structured + BM25), keep the top 5 above a floor.
 Apply:    drafts.write_draft puts them in their own prompt section.
 
 Disagreement (Knowledge Base, section 5): unchanged approval = 0; edited = share of words changed x 100
@@ -45,6 +45,56 @@ def disagreement(action: str, before: dict, after: dict | None) -> float:
     if not a and not b:
         return 0.0
     return round(100 * edit_distance(a, b) / max(len(a), len(b)), 1)
+
+
+def band(round_: str | None) -> str:
+    r = (round_ or "").lower()
+    if any(k in r for k in ("pre-seed", "seed", "angel")):
+        return "seed"
+    if "series a" in r:
+        return "series_a"
+    if "series b" in r:
+        return "series_b"
+    if r.startswith("series") or any(k in r for k in ("growth", "late")):
+        return "series_c_plus"
+    return "unknown"
+
+
+def segment_of(lead: dict) -> str:
+    f = (lead.get("fields") or {}).get("funding_stage")
+    return band((f.get("value") if isinstance(f, dict) else f) or (lead.get("news") or {}).get("round"))
+
+
+def sectors_of(lead: dict) -> set:
+    f = (lead.get("fields") or {}).get("regulated_buyers")
+    v = f.get("value") if isinstance(f, dict) else f
+    return {str(x).lower() for x in v} if isinstance(v, list) else set()
+
+
+def context_of(lead: dict) -> str:
+    def val(k):
+        f = (lead.get("fields") or {}).get(k)
+        v = f.get("value") if isinstance(f, dict) else f
+        return " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+    n = lead.get("news") or {}
+    return " ".join([val("buyer"), val("regulated_buyers"), val("security_features"), n.get("what") or "",
+                     n.get("round") or "", (lead.get("contact") or {}).get("title") or ""])
+
+
+def bm25(query: list[str], docs: list[list[str]], k1: float = 1.2, b: float = 0.75) -> list[float]:
+    import math
+    q = {w for w in query if w.isalnum() and len(w) > 2}
+    n, avg = len(docs), (sum(map(len, docs)) / len(docs)) if docs else 1
+    out = []
+    for d in docs:
+        s = 0.0
+        for w in q:
+            tf = d.count(w)
+            if tf:
+                df = sum(1 for x in docs if w in x)
+                s += math.log(1 + (n - df + 0.5) / (df + 0.5)) * tf * (k1 + 1) / (tf + k1 * (1 - b + b * len(d) / avg))
+        out.append(s)
+    return out
 
 
 class Store:
@@ -91,11 +141,43 @@ class Store:
         ls = sorted(self.data["lessons"], key=lambda l: (l["support"], l["updated"]), reverse=True)
         return ls[: config.LESSONS_IN_PROMPT]
 
+    def lessons_for(self, lead: dict) -> list[dict]:
+        """Session 3 retrieval: filter by segment, hybrid score, rerank, keep the top 5 above a floor.
+
+        Filter:  lessons learned from reviews in the lead's segment (funding band), plus lessons
+                 confirmed in two or more reviews (general rules), so a new segment is never empty.
+        Score:   structured match (segment, ladder rung, regulated sector) + lexical BM25 of the rule
+                 against the lead's context + support. No semantic embeddings: this deployment has no
+                 embedding API, so 'hybrid' here means structured + lexical.
+        Floor:   a lesson below RETRIEVAL_FLOOR is left out even if fewer than 5 remain."""
+        lessons = self.data["lessons"]
+        if not lessons:
+            return []
+        recs = {r["id"]: r for r in self.data["records"]}
+        seg, rung, sectors = segment_of(lead), (lead.get("contact") or {}).get("rung"), sectors_of(lead)
+        query = words(context_of(lead))
+        docs = [words(l["rule"] + " " + l.get("part", "")) for l in lessons]
+        lex = bm25(query, docs)
+        top = max(lex) or 1
+        scored = []
+        for l, x in zip(lessons, lex):
+            src = [recs[i] for i in l.get("from", []) if i in recs]
+            segs = {r.get("segment") or band(r.get("round")) for r in src}
+            if seg not in segs and l["support"] < 2 and segs:
+                continue                                   # another segment's one-off: filtered out
+            s = (0.35 * (seg in segs) + 0.15 * any(r.get("rung") == rung for r in src)
+                 + 0.1 * bool(sectors & {x for r in src for x in r.get("sectors") or []})
+                 + 0.25 * (x / top) + 0.15 * min(l["support"], 5) / 5)
+            if s >= config.RETRIEVAL_FLOOR:
+                scored.append((round(s, 3), l))
+        scored.sort(key=lambda t: (t[0], t[1]["updated"]), reverse=True)
+        return [{**l, "relevance": s} for s, l in scored[: config.LESSONS_IN_PROMPT]]
+
     def examples_for(self, lead: dict) -> list[dict]:
-        """Before/after pairs from edited reviews; same ladder rung first, then most recent."""
-        rung = (lead.get("contact") or {}).get("rung")
+        """Before/after pairs from edited reviews; same segment and rung first, then most recent."""
+        rung, seg = (lead.get("contact") or {}).get("rung"), segment_of(lead)
         edited = [r for r in self.data["records"] if r["action"] == "edit"]
-        edited.sort(key=lambda r: (r.get("rung") == rung, r["at"]), reverse=True)
+        edited.sort(key=lambda r: ((r.get("segment") or band(r.get("round"))) == seg, r.get("rung") == rung, r["at"]), reverse=True)
         return edited[: config.EXAMPLES_IN_PROMPT]
 
     # --- learn ------------------------------------------------------------------

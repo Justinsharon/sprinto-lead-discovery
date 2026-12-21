@@ -728,6 +728,18 @@ class Scheduler:
                     raise ValueError("not waiting for a reply right now")
             return self.view(lid)
 
+    def invite_bounced(self, lid: str, why: str) -> dict:
+        """Retry table, book_meeting row: the invite bounced, so retrying changes nothing. Abort: the
+        booking is off, the thread goes to the Growth Lead (with an alert), the CRM is updated."""
+        with self._lock:
+            if self.pending(lid) or self.view(lid).get("outcome") != "booked":
+                return self.view(lid)
+            self.graph.update_state(self._cfg(lid), {
+                "meeting_status": "unscheduled", "handoff_reason": f"the calendar invite bounced: {why}"[:300],
+                "log": _ev("the calendar invite bounced: aborting the booking")}, as_node="book_meeting")
+            self.graph.invoke(None, self._cfg(lid))
+            return self.view(lid)
+
     def reopens(self, lid: str) -> bool:
         """A new reply restarts a finished thread, unless a person owns it or they opted out."""
         if not self.started(lid) or self.pending(lid):
