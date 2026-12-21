@@ -198,5 +198,5 @@ class Reviewer:
     def state(self) -> dict:
         return {"drafts": self.book.data, "feedback": {"version": self.store.version,
                                                        "records": self.store.data["records"],
-                                                       "lessons": self.store.data["lessons"]},
+                                                       "lessons": self.store.data["lessons"], "store": self.store.where},
                 "series": series(self.store.data["records"]), "worker": self.status, "read_only": self.read_only}

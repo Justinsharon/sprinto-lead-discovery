@@ -98,6 +98,14 @@ on each draft; the To address can be edited before approving, and the edit is ke
 7. **Draft.** Claude writes the first email from the verified facts only, under fixed rules (open with a
    specific fact, compliance consequence before the pitch, Sprinto in one sentence, a short ask).
 
+## Where the feedback is stored
+
+Set `DATABASE_URL` to a Postgres connection string (Supabase or Neon) and every review's before/after pair,
+its disagreement score and the lessons drawn from it go to three tables, created on first use:
+`feedback_records`, `feedback_lessons` and `feedback_meta`. An existing `data/feedback.json` is imported once.
+Without `DATABASE_URL` they stay in `data/feedback.json`. On Render, use Supabase's **Session pooler**
+string (Render has no IPv6, which Supabase's direct string needs) or Neon's string with `sslmode=require`.
+
 ## Sequence 2: schedule the call
 
 Once an email is marked sent, the lead's drawer shows **Schedule the call**. Paste the prospect's reply and a

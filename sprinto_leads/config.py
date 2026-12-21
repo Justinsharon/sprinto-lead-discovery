@@ -98,3 +98,7 @@ CALENDAR_RETRIES = 3           # check_calendar: transient failure -> retry 3 ti
 CALENDLY_URL = "https://api.calendly.com"
 CALENDLY_TOKEN = os.environ.get("CALENDLY_TOKEN", "").strip()      # personal access token; unset = working hours
 CALENDLY_EVENT_TYPE = os.environ.get("CALENDLY_EVENT_TYPE", "").strip()   # event type URI; unset = first active
+
+# --- Feedback store ---------------------------------------------------------------
+# Postgres connection string (Supabase or Neon). Unset = data/feedback.json on disk.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()

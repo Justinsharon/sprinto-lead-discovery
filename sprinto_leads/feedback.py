@@ -2,7 +2,8 @@
 
 Signal:   approve as-is, edit and approve, or reject.
 Capture:  the exact before/after text, the action, the reason and the disagreement score.
-Store:    data/feedback.json: review records, plus the lessons drawn from them.
+Store:    review records (before/after pairs) and the lessons drawn from them: Postgres (Supabase or Neon)
+          when DATABASE_URL is set, else data/feedback.json.
 Retrieve: the strongest lessons and the most relevant before/after examples.
 Apply:    drafts.write_draft puts them in their own prompt section.
 
@@ -47,11 +48,28 @@ def disagreement(action: str, before: dict, after: dict | None) -> float:
 
 
 class Store:
-    def __init__(self, path: Path):
+    """In memory while running; saved to Postgres (Supabase / Neon) when DATABASE_URL is set, else to a file."""
+
+    def __init__(self, path: Path, database_url: str | None = None):
         self.path = path
+        url = config.DATABASE_URL if database_url is None else database_url
+        self.db = None
+        if url:
+            from .pgstore import PgBackend, import_file
+            self.db = PgBackend(url)
+            self.data = self.db.load() or import_file(self.db, path) or {"version": 0, "records": [], "lessons": []}
+            return
         self.data = json.loads(path.read_text()) if path.exists() else {"version": 0, "records": [], "lessons": []}
 
+    @property
+    def where(self) -> str:
+        return "postgres" if self.db else "file"
+
     def save(self):
+        if self.db:
+            with LOCK:
+                self.db.save(self.data)
+            return
         with LOCK:   # the review thread and the learning worker both save; they share one temp file
             tmp = self.path.with_suffix(".tmp")
             self.path.parent.mkdir(parents=True, exist_ok=True)

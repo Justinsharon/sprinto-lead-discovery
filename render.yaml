@@ -20,6 +20,8 @@ services:
         sync: false
       - key: LEADS_FROM_EMAIL
         sync: false
+      - key: DATABASE_URL               # feedback store: Supabase (session pooler URL) or Neon; unset = file
+        sync: false
       - key: CALENDLY_TOKEN             # Sequence 2: Calendly personal access token (read-only use)
         sync: false
       - key: LEADS_TIMEZONE
