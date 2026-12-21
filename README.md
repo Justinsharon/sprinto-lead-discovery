@@ -169,6 +169,23 @@ repo or the API. **Disconnect** revokes it. Without Gmail connected, everything 
 While the consent screen is in *Testing*, Google expires the sign-in after 7 days, so press Connect Gmail
 again each week (the header says when). Publishing the app removes that limit.
 
+## HubSpot: the CRM
+
+With `HUBSPOT_TOKEN` set (a HubSpot **service key**: *Development → Keys → Service Keys*, with read and
+write on `crm.objects.contacts`, `crm.objects.companies`, `crm.objects.deals` and `crm.schemas.deals`, and
+read on `crm.schemas.contacts`), every conversation is mirrored into HubSpot within seconds of each change:
+
+- **Company** (by domain) and **contact** (by email) as soon as the first email goes out, with the contact's
+  lead status (attempted, connected, in progress, open deal, unqualified, bad timing).
+- A **deal** "Sprinto intro: Company" once they reply, moving through the pipeline: in conversation, meeting
+  booked, needs you, closed lost. It uses a "Sprinto outreach" pipeline when the account allows one more;
+  otherwise HubSpot's default pipeline, with the exact step in an **Agent status** field.
+- The **meeting** with its time and Meet link, and every email both ways as a **note** on the deal.
+
+It writes only what changed and remembers the ids in `data/hubspot.json`, so nothing is duplicated. A failure
+shows on the dashboard ("not logged") with a **Retry HubSpot** button. Test conversations get "(test)" in the
+deal name.
+
 ## The review gate and the feedback loop
 
 Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.

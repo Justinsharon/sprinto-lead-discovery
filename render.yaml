@@ -16,6 +16,8 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      - key: HUBSPOT_TOKEN              # HubSpot service key: mirror every conversation into the CRM
+        sync: false
       - key: HUNTER_API_KEY
         sync: false
       - key: LEADS_FROM_NAME            # shown as the From line on each draft

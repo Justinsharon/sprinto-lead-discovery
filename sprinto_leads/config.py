@@ -16,7 +16,8 @@ OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip() or "set-by-pro
 
 def redact(text: str) -> str:
     """Remove any configured key from a message before it is logged or stored (errors can echo headers)."""
-    for key in (ANTHROPIC_KEY, GEMINI_KEY, OPENROUTER_KEY, os.environ.get("HUNTER_API_KEY", "").strip()):
+    for key in (ANTHROPIC_KEY, GEMINI_KEY, OPENROUTER_KEY, os.environ.get("HUNTER_API_KEY", "").strip(),
+                os.environ.get("HUBSPOT_TOKEN", "").strip()):
         if key and key != "set-by-proxy" and len(key) >= 8:
             text = text.replace(key, "[key redacted]")
     return text
@@ -111,6 +112,8 @@ GMAIL_POLL_SECONDS = max(10, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "20"
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)
+HUBSPOT_TOKEN = os.environ.get("HUBSPOT_TOKEN", "").strip()   # a HubSpot service key: mirror outreach into the CRM
+
 # Addresses (or @domains) you send test emails to; only their conversations can be reset from the dashboard.
 TEST_EMAILS = [x.strip().lower() for x in os.environ.get("LEADS_TEST_EMAILS", "").split(",") if x.strip()]
 

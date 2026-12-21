@@ -458,13 +458,17 @@ const isTest = (to) => { const e = (to || "").toLowerCase(); return !!e && (S.te
 function renderGmail() {
   const g = S.gmail || {}, box = $("#gmailbox");
   if (S.read_only || !g.configured) { box.innerHTML = ""; return; }
-  box.innerHTML = g.connected
+  const h = S.hubspot || {};
+  const hub = h.configured ? (h.error
+      ? `<span style="color:var(--critical-text)" title="${esc(h.error)}">⚠ HubSpot: ${esc(h.error.slice(0, 50))}</span>`
+      : `<span class="ok" title="Every conversation is mirrored into HubSpot: company, contact, deal stage, meeting and emails">✓ HubSpot${h.synced ? ` · ${h.synced} synced` : ""}</span>`) : "";
+  box.innerHTML = hub + (g.connected
     ? `<label class="auto" title="On: the agent answers replies, books calls and follows up by itself. Off: every reply waits for you."><input type="checkbox" id="autopilot" ${S.autopilot ? "checked" : ""}> Autopilot</label>
-       <span class="ok" title="Replies are checked every few minutes${g.last_check ? "; last " + esc(new Date(g.last_check).toLocaleTimeString()) : ""}">✓ Gmail: ${esc(g.email)}</span>
+       <span class="ok" title="Replies are checked every ${S.gmail_poll || 20} seconds${g.last_check ? "; last " + esc(new Date(g.last_check).toLocaleTimeString()) : ""}">✓ Gmail: ${esc(g.email)}</span>
        ${g.calendar ? "" : `<button class="btn-primary" id="gmcal" title="Sign in again and allow Calendar, so the agent can book calls and send invites">Allow Calendar</button>`}
        <button id="gmcheck" title="Look for new replies now">Check replies</button><button id="gmoff" title="Disconnect Gmail">Disconnect</button>
        ${g.error ? `<span style="color:var(--critical-text)" title="${esc(g.error)}">⚠ ${esc(g.error.slice(0, 60))}</span>` : ""}`
-    : `<button class="btn-primary" id="gmon" title="Sign in with Google so approved emails send from your Gmail and replies come in by themselves">Connect Gmail</button>`;
+    : `<button class="btn-primary" id="gmon" title="Sign in with Google so approved emails send from your Gmail and replies come in by themselves">Connect Gmail</button>`);
   if ($("#gmon")) $("#gmon").onclick = () => { location.href = "/oauth/google/start"; };
   if ($("#gmcal")) $("#gmcal").onclick = () => { location.href = "/oauth/google/start"; };
   if ($("#autopilot")) $("#autopilot").onchange = async (e) => {
@@ -585,7 +589,13 @@ function s2Html(l) {
   const reset = viaGmail(l) && isTest(draftOf(l)?.sent?.to) ? `<div class="actions"><button id="s2reset" title="Clear this test conversation and put the first email back to approved">Reset this test</button></div>` : "";
   const log = t?.log?.length ? `<details style="margin-top:10px"><summary class="sub">What the agent did (${t.log.length})</summary><div class="note">${t.log.map((e) => `<div>${esc(new Date(e.at).toLocaleString())} · ${esc(e.msg)}</div>`).join("")}</div></details>` : "";
   const pilot = S.autopilot && GM() ? `<div class="note">Autopilot is on: the agent answers their replies, offers your free times, books the call with an invite and follows up by itself.${t?.follow_up_at ? ` Next check-in: <b>${esc(t.follow_up_at)}</b>.` : ""}</div>` : "";
-  return `<h3>Conversation</h3>${pilot}${convo}${body}${grid}${log}${reset}`;
+  const hs = (S.hubspot_leads || {})[l.domain];
+  const crm = S.hubspot?.configured && draftOf(l)?.sent ? `<div class="actions" style="margin-top:10px">
+      ${hs?.deal_url ? `<a href="${esc(hs.deal_url)}" target="_blank" rel="noopener">Open the deal in HubSpot ↗</a>`
+        : hs?.synced_at ? `<span class="sub">In HubSpot as a contact; the deal opens when they reply</span>` : `<span class="sub">Not in HubSpot yet</span>`}
+      ${hs?.error ? `<span style="color:var(--critical-text)" title="${esc(hs.error)}">⚠ not logged: ${esc(hs.error.slice(0, 90))}</span>` : ""}
+      <button id="hssync" title="Write this conversation to HubSpot now">${hs?.error ? "Retry HubSpot" : "Sync to HubSpot"}</button></div>` : "";
+  return `<h3>Conversation</h3>${pilot}${convo}${body}${grid}${crm}${log}${reset}`;
 }
 function mailParts(l) {
   const to = ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
@@ -623,6 +633,7 @@ function wireEditor(l) {
   if ($("#s2gmail")) $("#s2gmail").onclick = () => s2mail((to, su, b) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
   if ($("#s2mailto")) $("#s2mailto").onclick = () => s2mail((to, su, b) => "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
   if ($("#s2check")) $("#s2check").onclick = checkNow;
+  if ($("#hssync")) $("#hssync").onclick = (e) => s2("/api/hubspot/sync", {}, e.target);
   if ($("#s2reset")) $("#s2reset").onclick = (e) => confirm("Clear this test conversation, its CRM row and put the first email back to approved?") && s2("/api/s2/reset", {}, e.target);
   if ($("#s2gmsend")) $("#s2gmsend").onclick = (e) => confirm(`Send these times to ${S.s2[l.domain].contact_email} in the same Gmail thread now?`) &&
     s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value, via_gmail: true}, e.target);

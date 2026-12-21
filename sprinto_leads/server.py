@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config, inbox
+from .hubspot import HubSpot
 from .gmail import Gmail, GmailAuth, GmailError, SlotClash
 from .knowledge import Knowledge
 from .suppress import Suppression
@@ -163,6 +164,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 raise
             finally:
                 gmail.last_check = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                hub_wake.set()
 
     def poll_forever():
         while True:
@@ -172,8 +174,38 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             except Exception as e:   # logged on the dashboard; the next pass tries again
                 gmail.last_error = gmail.last_error or str(e)
 
+    hub, hub_wake, hub_lock = HubSpot(data_dir), threading.Event(), threading.Lock()
+
+    def hub_sync(only: str | None = None) -> dict:
+        """Mirror every sent lead into HubSpot (update_crm). Writes only what changed; safe to repeat."""
+        _, rv = current()
+        if rv.read_only or not hub.configured:
+            return {}
+        out = {}
+        with hub_lock:
+            s = scheduler()
+            for lid, d in list(rv.book.data.items()):
+                to = (d.get("sent") or {}).get("to")
+                if d.get("status") != "sent" or not to or (only and lid != only):
+                    continue
+                view = s.view(lid) if s.started(lid) else None
+                out[lid] = hub.sync(lid, rv.lead(lid) or {}, d, view, test=config.is_test_address(to))
+        return out
+
+    def hub_forever():
+        while True:
+            hub_wake.wait(60)          # woken after each reply check and each dashboard action
+            hub_wake.clear()
+            try:
+                hub_sync()
+            except Exception as e:
+                hub.last_error = config.redact(str(e))[:300]
+
     if not demo:
         threading.Thread(target=poll_forever, daemon=True).start()
+        if hub.configured:
+            threading.Thread(target=hub_forever, daemon=True).start()
+            hub_wake.set()
 
     def redirect_uri(headers) -> str:
         base = config.PUBLIC_URL or f"{headers.get('X-Forwarded-Proto') or 'http'}://{headers.get('Host')}"
@@ -218,6 +250,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
                                         "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS,
                                         "suppressed": len(suppressed.all()),
+                                        "gmail_poll": config.GMAIL_POLL_SECONDS, "hubspot": hub.status(), "hubspot_leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error", "synced_at")}
+                                                                                   for k, r in hub.db["leads"].items()},
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path.startswith("/oauth/google/"):
                 return self._oauth()
@@ -263,6 +297,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             return self.send_error(404)
 
         def do_POST(self):
+            try:
+                return self._post()
+            finally:
+                hub_wake.set()         # anything a click changed goes to HubSpot within seconds
+
+        def _post(self):
             if not self._authorized():
                 return
             # The browser re-sends Basic credentials on any request, including a form another site submits.
@@ -302,6 +342,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if self.path == "/api/autopilot":
                     autopilot_path.write_text(json.dumps({"on": bool(body.get("on"))}))
                     return self._json(200, {"autopilot": autopilot()})
+                if self.path == "/api/hubspot/sync":
+                    if not hub.configured:
+                        return self._json(409, {"error": "set HUBSPOT_TOKEN on the host first"})
+                    res = hub_sync(body.get("lead_id") or None)
+                    return self._json(200, {"hubspot": hub.status(), "setup": {k: v for k, v in (hub.db.get("setup") or {}).items() if k != "stages"},
+                                            "leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error")} for k, r in res.items()}})
                 if self.path == "/api/s2/reset":
                     # clears a test run: the thread, its CRM row, and puts the email back to approved
                     lid = body.get("lead_id", "")
