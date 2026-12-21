@@ -1,11 +1,13 @@
 """The human gate. Every draft waits here for the Growth Lead: approve as-is, edit and approve, or
-reject. Nothing is sent. After each review the worker learns from it and redrafts every lead she has
-not reviewed yet, so the next draft she opens already carries the lesson."""
+reject. This server sends nothing: Send opens the reviewer's own mail app, and they mark it sent.
+After each review the worker learns from it and redrafts every lead not reviewed yet, so the next
+draft opened already carries the lesson."""
 import json
 import queue
 import re
 import threading
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .drafts import write_draft
@@ -14,6 +16,7 @@ from .feedback import LOCK, Store, disagreement, series
 EMAIL_RE = re.compile(r"[^@\s<>,;\"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}")
 
 REVIEWABLE = ("qualify", "review")
+REPLY_STATUS = ("no_reply", "interested", "not_interested")   # Sequence 1's one state field
 
 
 class DraftBook:
@@ -100,8 +103,10 @@ class Reviewer:
             raise KeyError("no draft for this lead")
         with LOCK:
             d = self.book.data[lid]
-            if d["status"] != "pending":
-                raise ValueError(f"already reviewed ({d['status']})")
+            if d["status"] == "sent":
+                raise ValueError("already sent: it can't be edited any more")
+            if d.get("review_id"):   # a second look replaces the first review, so it is counted once
+                self.store.data["records"] = [r for r in self.store.data["records"] if r["id"] != d["review_id"]]
             after = {"subject": subject, "body": body} if action == "edit" else None
             if action == "edit" and (subject.strip(), body.strip()) == (before["subject"].strip(), before["body"].strip()):
                 action, after = "approve", None   # saved without changes = approved as-is
@@ -130,6 +135,38 @@ class Reviewer:
         self.jobs.put(("learn", rec["id"]))
         return rec
 
+    def mark_sent(self, lid: str, to: str) -> dict:
+        """Record that the reviewer sent it from their own mail app. This server never sends email."""
+        if self.read_only:
+            raise PermissionError("demo data is read-only")
+        to = (to or "").strip()
+        if not EMAIL_RE.fullmatch(to):
+            raise ValueError("a valid To address is needed")
+        with LOCK:
+            d = self.book.data.get(lid)
+            if not d or d["status"] not in ("approved", "edited"):
+                raise ValueError("approve the draft before sending it")
+            found = (((self.lead(lid) or {}).get("email") or {}).get("address") or "").lower()
+            if to.lower() != found:
+                d["to"] = to
+            d.update(status="sent", approved_as=d["status"], reply_status="no_reply",
+                     sent={"at": datetime.now(timezone.utc).isoformat(), "to": to})
+            self.book.save()
+            return d
+
+    def set_reply(self, lid: str, reply_status: str) -> dict:
+        if self.read_only:
+            raise PermissionError("demo data is read-only")
+        if reply_status not in REPLY_STATUS:
+            raise ValueError("reply_status must be " + ", ".join(REPLY_STATUS))
+        with LOCK:
+            d = self.book.data.get(lid)
+            if not d or d["status"] != "sent":
+                raise ValueError("only a sent email has a reply")
+            d["reply_status"] = reply_status
+            self.book.save()
+            return d
+
     def redraft(self, lid: str):
         if self.read_only:
             raise PermissionError("demo data is read-only")
@@ -141,7 +178,9 @@ class Reviewer:
             self.status["busy"] = True
             try:
                 if kind == "learn":
-                    rec = next(r for r in self.store.data["records"] if r["id"] == arg)
+                    rec = next((r for r in self.store.data["records"] if r["id"] == arg), None)
+                    if rec is None:   # replaced by a second review before the worker got to it
+                        continue
                     try:
                         added = self.store.learn(rec, self.llm)
                         self.status["last_event"] = f"learned {len(added)} new lesson(s) from {rec['company']}"

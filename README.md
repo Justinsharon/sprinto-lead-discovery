@@ -7,7 +7,7 @@ teach the next draft, and the dashboard shows it learning.
 
 ```
 funding news ─► Rubric 1 ─► scraping loop (evidence map) ─► Rubric 2 score ─► Rubric 3 POC + Hunter.io email
-            ─► AI draft ─► YOUR REVIEW (approve / edit / reject, nothing is sent) ─► lessons ─► better next draft
+            ─► AI draft ─► YOUR REVIEW (approve / edit / reject) ─► you send it from your own mail ─► lessons ─► better next draft
 ```
 
 ![dashboard](docs/dashboard.png)
@@ -69,7 +69,7 @@ the service's **Shell** and run `python -m sprinto_leads run`; the dashboard rel
 The login is HTTP Basic auth over Render's HTTPS. `serve` refuses to listen on anything but localhost
 unless `LEADS_DASHBOARD_PASSWORD` is set (user name: `LEADS_DASHBOARD_USER`, default `growth`).
 `/healthz` is the only path open without the login. `LEADS_FROM_NAME` and `LEADS_FROM_EMAIL` set the From line
-on each draft; the To address can be edited before approving, and the edit is kept with the draft. Nothing is ever sent: drafts wait for review.
+on each draft; the To address can be edited before approving, and the edit is kept with the draft. The server never sends email itself.
 
 ## How a company gets onto the list
 
@@ -101,7 +101,11 @@ on each draft; the To address can be edited before approving, and the edit is ke
 ## The review gate and the feedback loop
 
 Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.
-Nothing is ever sent; approved emails are copied into your own mail client (or exported as CSV).
+A reviewed draft can be opened again with **Edit again**; saving replaces the earlier review, so it counts once.
+Once approved, **Send in Gmail** or **Open in mail app** opens your own mail with To, Subject and Body filled in;
+you press send there, then **Mark as sent**. The server itself never sends email and holds no mail credentials.
+A sent email is final and gets a **Reply** status (no reply yet, interested, not interested): the one field
+Sequence 1 (send and wait) tracks before booking a call.
 
 - **Disagreement score** (per review): approve as-is = 0, rejection = 100, an edit = the share of words
   you changed (word-level edit distance ÷ the longer text × 100). The editor shows it live as you type.

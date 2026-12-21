@@ -124,6 +124,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     rec = reviewer.review(body.get("lead_id", ""), body.get("action", ""), body.get("subject", ""),
                                           body.get("body", ""), body.get("reason", ""), body.get("to") or "")
                     return self._json(200, {"record": rec})
+                if self.path == "/api/sent":
+                    reviewer.mark_sent(body.get("lead_id", ""), body.get("to") or "")
+                    return self._json(200, {"ok": True})
+                if self.path == "/api/reply":
+                    reviewer.set_reply(body.get("lead_id", ""), body.get("reply_status") or "")
+                    return self._json(200, {"ok": True})
                 if self.path == "/api/redraft":
                     reviewer.redraft(body.get("lead_id", ""))
                     return self._json(202, {"queued": True})

@@ -39,8 +39,6 @@ def test_review_over_http_learns_and_redrafts(tmp_path):
     mine = scripted_email("ledgerly.test", "Ledgerly", "Mira", level=3, ideal=True)
     code, res = call(port, "/api/review", {"lead_id": "ledgerly.test", "action": "edit", **mine})
     assert code == 200 and res["record"]["disagreement"] > 30
-    code, res = call(port, "/api/review", {"lead_id": "ledgerly.test", "action": "approve"})
-    assert code == 400 and "already reviewed" in res["error"]          # one review per draft
 
     for _ in range(50):                                                 # worker: learn, then redraft the rest
         st = call(port, "/api/state")[1]
@@ -53,6 +51,12 @@ def test_review_over_http_learns_and_redrafts(tmp_path):
     assert len(st["series"]) == 1
     assert call(port, "/api/review", {"lead_id": "nope.test", "action": "approve"})[0] == 400
     assert (tmp_path / "feedback.json").exists()
+    assert call(port, "/api/sent", {"lead_id": "ledgerly.test", "to": "x"})[0] == 400
+    assert call(port, "/api/sent", {"lead_id": "ledgerly.test", "to": "mira@ledgerly.test"})[0] == 200
+    assert call(port, "/api/reply", {"lead_id": "ledgerly.test", "reply_status": "interested"})[0] == 200
+    code, res = call(port, "/api/review", {"lead_id": "ledgerly.test", "action": "approve"})
+    assert code == 400 and "already sent" in res["error"]               # sent is final
+    assert call(port, "/api/state")[1]["drafts"]["ledgerly.test"]["reply_status"] == "interested"
 
 
 def test_login_required_when_password_set(tmp_path, monkeypatch):
@@ -124,3 +128,35 @@ def test_review_keeps_an_edited_recipient(tmp_path):
     found = next(l for l in leads if l["domain"] == ids[1])["email"]["address"]
     r.review(ids[1], "approve", to=found)                         # unchanged: nothing extra stored
     assert "to" not in r.book.data[ids[1]]
+
+
+def test_edit_again_then_send_and_reply(tmp_path):
+    import pytest
+    from sprinto_leads.review import Reviewer
+    shutil.copy(EX / "demo_leads.json", tmp_path / "leads.json")
+    drafts = json.loads((EX / "drafts.json").read_text())
+    for d in drafts.values():
+        d.update(status="pending", versions=d["versions"][:1]); d.pop("review_id", None); d.pop("final", None)
+    (tmp_path / "drafts.json").write_text(json.dumps(drafts))
+    leads = json.loads((tmp_path / "leads.json").read_text())["leads"]
+    r = Reviewer(tmp_path, leads, DemoLLM())
+    lid = next(lid for lid in drafts if any(l.get("domain") == lid for l in leads))
+    with pytest.raises(ValueError):
+        r.mark_sent(lid, "a@b.test")                  # not approved yet
+    r.review(lid, "approve")
+    first = r.book.data[lid]["review_id"]
+    r.review(lid, "edit", "New subject", "New body")   # a second look is allowed...
+    d = r.book.data[lid]
+    assert d["status"] == "edited" and d["final"]["subject"] == "New subject"
+    ids = [x["id"] for x in r.store.data["records"]]
+    assert first not in ids and d["review_id"] in ids  # ...and replaces the first review
+    with pytest.raises(ValueError):
+        r.set_reply(lid, "interested")                # nothing sent yet
+    r.mark_sent(lid, "Person@ledgerly.test")
+    assert r.book.data[lid]["status"] == "sent" and r.book.data[lid]["reply_status"] == "no_reply"
+    with pytest.raises(ValueError):
+        r.review(lid, "approve")                      # sent is final
+    with pytest.raises(ValueError):
+        r.set_reply(lid, "maybe")
+    r.set_reply(lid, "interested")
+    assert json.loads((tmp_path / "drafts.json").read_text())[lid]["reply_status"] == "interested"

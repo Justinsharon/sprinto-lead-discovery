@@ -204,9 +204,10 @@ const VERDICT = {
   drop: ["Dropped", "--critical", "--critical-text"], disqualified: ["Disqualified", "--critical", "--critical-text"],
   unresolved: ["Needs a human", "--serious", "--text-secondary"],
 };
-const STATUS = { pending: ["Ready to review", "warn"], approved: ["Approved as-is", "good"], edited: ["Edited & approved", "good"], rejected: ["Rejected", "bad"] };
+const STATUS = { pending: ["Ready to review", "warn"], approved: ["Approved as-is", "good"], edited: ["Edited & approved", "good"], rejected: ["Rejected", "bad"], sent: ["Sent", "good"] };
+const REPLY = { no_reply: "No reply yet", interested: "Interested", not_interested: "Not interested" };
 const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
-let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null;
+let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null, REEDIT = null, OPENED = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const v = (n) => `var(${n})`;
@@ -383,7 +384,9 @@ function draftHtml(l) {
   if (!l.contact) return `<div class="note">No draft: nobody on the decision-maker ladder was found. Hand this one to a human.</div>`;
   const d = draftOf(l), last = latest(l), rec = recordOf(l);
   if (!last) return `<div class="note">${d?.error ? "Drafting failed: " + esc(d.error) : "Drafting…"}</div>`;
-  const done = d.status !== "pending", shown = done && d.final ? d.final : last;
+  const reedit = REEDIT === l.domain && d.status !== "sent", done = d.status !== "pending" && !reedit;
+  const shown = d.status !== "pending" && d.status !== "rejected" && d.final ? d.final : last, sent = d.status === "sent";
+  const ok = d.status === "approved" || d.status === "edited";
   const lessons = (last.lessons_applied || []).map((id) => S.feedback.lessons.find((x) => x.id === id)).filter(Boolean);
   return `<div class="editor">
     <span class="field">From</span><div class="addr">${S.sender?.email
@@ -395,24 +398,33 @@ function draftHtml(l) {
     <div class="sub" id="tonote">${toNote(l)}</div>
     <label class="field" for="subj">Subject</label><input id="subj" value="${esc(shown.subject)}" ${done ? "readonly" : ""}>
     <label class="field" for="body">Body</label><textarea id="body" ${done ? "readonly" : ""}>${esc(shown.body)}</textarea>
-    ${done ? `<div class="actions"><span class="pill ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
-        <span class="meter">Disagreement <b>${rec?.disagreement ?? "—"}%</b></span><button data-copy-draft>Copy email</button></div>
+    ${done ? `<div class="actions"><span class="pill ${STATUS[d.status][1]}">${STATUS[d.status][0]}${sent ? " " + esc(new Date(d.sent.at).toLocaleString()) : ""}</span>
+        <span class="meter">Disagreement <b>${rec?.disagreement ?? "—"}%</b></span>
+        ${ok ? `<button class="btn-primary" id="gmail" title="Opens Gmail in a new tab with To, Subject and Body filled in">Send in Gmail</button>
+          <button id="mailto" title="Opens your default mail app with this email filled in">Open in mail app</button>` : ""}
+        ${!sent ? `<button id="reedit">${d.status === "rejected" ? "Reopen & edit" : "Edit again"}</button>` : ""}
+        <button data-copy-draft>Copy email</button></div>
+        ${ok && OPENED === l.domain ? `<div class="note">Did you send it from your mail app? <button class="btn-primary" id="marksent">Mark as sent</button></div>` : ""}
+        ${ok && OPENED !== l.domain ? `<div class="note">Send opens your own mail app with everything filled in; you press send there. This dashboard never sends email itself.</div>` : ""}
+        ${sent ? `<div class="actions"><label class="field" for="reply" style="margin:0">Reply</label>
+          <select id="reply">${Object.entries(REPLY).map(([k, t]) => `<option value="${k}" ${d.reply_status === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <span class="sub">${d.reply_status === "interested" ? "Next: propose 2–3 times for a call." : "Update this when they write back."}</span></div>` : ""}
         ${rec?.reason ? `<div class="note">Your note: ${esc(rec.reason)}</div>` : ""}
-        ${d.status === "edited" ? `<details style="margin-top:10px"><summary class="sub">Show the AI draft you edited</summary><div class="note" style="white-space:pre-wrap">${esc(rec.before.subject)}\n\n${esc(rec.before.body)}</div></details>` : ""}`
+        ${rec?.action === "edit" ? `<details style="margin-top:10px"><summary class="sub">Show the AI draft you edited</summary><div class="note" style="white-space:pre-wrap">${esc(rec.before.subject)}\n\n${esc(rec.before.body)}</div></details>` : ""}`
       : `<div class="actions"><button class="btn-primary" id="approve">Approve as-is</button><button id="save">Save my edits &amp; approve</button>
-        <button class="btn-danger" id="reject">Reject…</button><span class="meter" id="meter">You've changed 0%</span></div>
-        <div class="note">Nothing is sent from here. Approve, then copy it into your mail client. Your edits teach the next draft.</div>`}
+        <button class="btn-danger" id="reject">Reject…</button>${reedit ? '<button id="canceledit">Cancel</button>' : ""}<span class="meter" id="meter">You've changed 0%</span></div>
+        <div class="note">${reedit ? "Editing again: saving replaces your earlier review. " : ""}Approve, then press Send. Your edits teach the next draft.</div>`}
     <h3>Why this draft</h3><div class="kv">
       <div>Version</div><div>v${last.v} · written with lessons v${last.lessons_version}${S.feedback.version > last.lessons_version && !done ? ' <span class="pill warn">newer lessons: redrafting…</span>' : ""}</div>
       <div>Personalization</div><div><b>${last.personalization}</b>/100 · facts used: ${last.facts_used.length ? last.facts_used.map((f) => esc(f.replaceAll("_", " "))).join(", ") : "none"}</div>
       <div>Lessons applied</div><div>${lessons.length ? lessons.map((x) => `<div>• ${esc(x.rule)}</div>`).join("") : '<span class="faint">none yet</span>'}</div></div>
-    ${!done ? `<div class="actions"><button id="redraft" title="Write a fresh draft with the current lessons">Redraft with latest lessons</button></div>` : ""}
+    ${!done && !reedit ? `<div class="actions"><button id="redraft" title="Write a fresh draft with the current lessons">Redraft with latest lessons</button></div>` : ""}
   </div>`;
 }
 
 function openDetail(i, keepTab) {
   if (DIRTY && SEL !== i && !confirm("Discard your unsaved edits?")) return;
-  if (SEL !== i) DIRTY = false;
+  if (SEL !== i) { DIRTY = false; REEDIT = null; OPENED = null; }
   SEL = i; const l = leads()[i];
   if (!keepTab) TAB = reviewable(l) && l.contact ? "draft" : "evidence";
   $("#dhd").innerHTML = `<h2>${esc(l.company)}</h2><div class="sub">${l.domain ? link("https://" + l.domain, l.domain) : "no website"} · ${badge(l.verdict)} · score ${l.score?.total ?? "—"}</div>`;
@@ -421,15 +433,35 @@ function openDetail(i, keepTab) {
   $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false");
   wireEditor(l); renderRows();
 }
+function mailParts(l) {
+  const to = ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
+  return {to, su, body};
+}
 function wireEditor(l) {
-  const last = latest(l); if (!last || !$("#approve")) return;
+  const last = latest(l); if (!last) return;
+  const again = () => { REEDIT = l.domain; OPENED = null; openDetail(SEL, true); };
+  if ($("#reedit")) $("#reedit").onclick = again;
+  const opened = (url) => {
+    const m = mailParts(l); if (!m.to || !$("#to").checkValidity()) { alert("Add a valid To address first: press Edit again to change it."); return; }
+    window.open(url(m), "_blank", "noopener"); OPENED = l.domain; openDetail(SEL, true);
+  };
+  if ($("#gmail")) $("#gmail").onclick = () => opened((m) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(m.to) + "&su=" + encodeURIComponent(m.su) + "&body=" + encodeURIComponent(m.body));
+  if ($("#mailto")) $("#mailto").onclick = () => opened((m) => "mailto:" + encodeURIComponent(m.to) + "?subject=" + encodeURIComponent(m.su) + "&body=" + encodeURIComponent(m.body));
+  if ($("#marksent")) $("#marksent").onclick = async () => {
+    try { await api("/api/sent", {lead_id: l.domain, to: mailParts(l).to}); OPENED = null; await refresh(); openDetail(SEL, true); } catch (e) { alert(e.message); }
+  };
+  if ($("#reply")) $("#reply").onchange = async (e) => {
+    try { await api("/api/reply", {lead_id: l.domain, reply_status: e.target.value}); await refresh(); openDetail(SEL, true); } catch (err) { alert(err.message); }
+  };
+  if (!$("#approve")) return;
+  if ($("#canceledit")) $("#canceledit").onclick = () => { if (DIRTY && !confirm("Discard your unsaved edits?")) return; DIRTY = false; REEDIT = null; openDetail(SEL, true); };
   const upd = () => { DIRTY = true; $("#meter").textContent = `You've changed ${changedPct(last.subject + " \n " + last.body, $("#subj").value + " \n " + $("#body").value)}%`; };
   $("#subj").oninput = upd; $("#body").oninput = upd;
   $("#to").oninput = () => { DIRTY = true; $("#tonote").innerHTML = toNote(l, $("#to").value); };
   $("#approve").onclick = () => send(l, "approve");
   $("#save").onclick = () => send(l, "edit", $("#subj").value, $("#body").value);
   $("#reject").onclick = () => { const r = prompt("Why reject it? (this teaches the next draft)"); if (r !== null) send(l, "reject", "", "", r); };
-  $("#redraft").onclick = async () => { await api("/api/redraft", {lead_id: l.domain}); refresh(); };
+  if ($("#redraft")) $("#redraft").onclick = async () => { await api("/api/redraft", {lead_id: l.domain}); refresh(); };
 }
 async function api(path, body) {
   const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -438,7 +470,7 @@ async function api(path, body) {
 async function send(l, action, subject = "", body = "", reason = "") {
   const to = ($("#to")?.value || "").trim();
   if (action !== "reject" && to && !$("#to").checkValidity()) { alert("That To address is not a valid email."); return $("#to").focus(); }
-  try { await api("/api/review", {lead_id: l.domain, action, subject, body, reason, to}); DIRTY = false; await refresh(); openDetail(SEL, true); }
+  try { await api("/api/review", {lead_id: l.domain, action, subject, body, reason, to}); DIRTY = false; REEDIT = null; await refresh(); openDetail(SEL, true); }
   catch (e) { alert(e.message); }
 }
 
