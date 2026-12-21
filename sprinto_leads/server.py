@@ -297,7 +297,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     for lid, t in s2.items():
                         r = hub.record(lid)
                         t["crm_logged_local"] = bool(t.get("crm_logged"))
-                        t["crm_logged"] = (bool(t.get("crm_logged")) and not r.get("error")
+                        t["crm_logged"] = (bool(r.get("synced_at")) and not r.get("error")
                                            and r.get("status") == (status_of(t) or "email_sent"))
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
