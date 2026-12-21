@@ -104,3 +104,23 @@ def test_auth_hardening(tmp_path, monkeypatch):
     assert status("/api/redraft", "POST", {"Authorization": good, "Content-Type": "text/plain"}, b"{}") == 415
     assert not server.check_auth("Basic " + base64.b64encode("grówth:s3cret".encode()).decode(), "growth", "s3cret")
     assert not server.check_auth("Basic !!notbase64", "growth", "s3cret")
+
+
+def test_review_keeps_an_edited_recipient(tmp_path):
+    import pytest
+    from sprinto_leads.review import Reviewer
+    shutil.copy(EX / "demo_leads.json", tmp_path / "leads.json")
+    drafts = json.loads((EX / "drafts.json").read_text())
+    for d in drafts.values():
+        d.update(status="pending", versions=d["versions"][:1]); d.pop("review_id", None); d.pop("final", None)
+    (tmp_path / "drafts.json").write_text(json.dumps(drafts))
+    leads = json.loads((tmp_path / "leads.json").read_text())["leads"]
+    r = Reviewer(tmp_path, leads, DemoLLM())
+    ids = [lid for lid in drafts if any(l.get("domain") == lid for l in leads)]
+    with pytest.raises(ValueError):
+        r.review(ids[0], "approve", to="not-an-email")
+    r.review(ids[0], "approve", to="Someone.Else@ledgerly.test")
+    assert r.book.data[ids[0]]["to"] == "Someone.Else@ledgerly.test"
+    found = next(l for l in leads if l["domain"] == ids[1])["email"]["address"]
+    r.review(ids[1], "approve", to=found)                         # unchanged: nothing extra stored
+    assert "to" not in r.book.data[ids[1]]

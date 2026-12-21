@@ -16,6 +16,10 @@ services:
         sync: false
       - key: HUNTER_API_KEY
         sync: false
+      - key: LEADS_FROM_NAME            # shown as the From line on each draft
+        sync: false
+      - key: LEADS_FROM_EMAIL
+        sync: false
       - key: LEADS_LLM_PROVIDER
         value: openrouter
       - key: LEADS_MODEL_FAST

@@ -3,12 +3,15 @@ reject. Nothing is sent. After each review the worker learns from it and redraft
 not reviewed yet, so the next draft she opens already carries the lesson."""
 import json
 import queue
+import re
 import threading
 import traceback
 from pathlib import Path
 
 from .drafts import write_draft
 from .feedback import LOCK, Store, disagreement, series
+
+EMAIL_RE = re.compile(r"[^@\s<>,;\"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}")
 
 REVIEWABLE = ("qualify", "review")
 
@@ -19,9 +22,10 @@ class DraftBook:
         self.data = json.loads(path.read_text()) if path.exists() else {}
 
     def save(self):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=1))
-        tmp.replace(self.path)
+        with LOCK:   # see Store.save: concurrent saves would race on the temp file
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=1))
+            tmp.replace(self.path)
 
     def latest(self, lead_id: str) -> dict | None:
         d = self.data.get(lead_id)
@@ -82,11 +86,15 @@ class Reviewer:
     def lead(self, lid: str) -> dict | None:
         return next((l for l in self.leads if l.get("domain") == lid), None)
 
-    def review(self, lid: str, action: str, subject: str = "", body: str = "", reason: str = "") -> dict:
+    def review(self, lid: str, action: str, subject: str = "", body: str = "", reason: str = "",
+               to: str = "") -> dict:
         if self.read_only:
             raise PermissionError("demo data is read-only")
         if action not in ("approve", "edit", "reject"):
             raise ValueError("action must be approve, edit or reject")
+        to = to.strip()
+        if to and not EMAIL_RE.fullmatch(to):
+            raise ValueError(f"not an email address: {to}")
         lead, before = self.lead(lid), self.book.latest(lid)
         if not lead or not before:
             raise KeyError("no draft for this lead")
@@ -113,6 +121,11 @@ class Reviewer:
             })
             d.update(status={"approve": "approved", "edit": "edited", "reject": "rejected"}[action],
                      review_id=rec["id"], final=rec["after"])
+            found = ((lead.get("email") or {}).get("address") or "").lower()
+            if to and to.lower() != found:
+                d["to"] = to          # the reviewer's own address for this lead; the found one stays on the lead
+            else:
+                d.pop("to", None)
             self.book.save()
         self.jobs.put(("learn", rec["id"]))
         return rec

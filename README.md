@@ -68,7 +68,8 @@ the service's **Shell** and run `python -m sprinto_leads run`; the dashboard rel
 
 The login is HTTP Basic auth over Render's HTTPS. `serve` refuses to listen on anything but localhost
 unless `LEADS_DASHBOARD_PASSWORD` is set (user name: `LEADS_DASHBOARD_USER`, default `growth`).
-`/healthz` is the only path open without the login. Nothing is ever sent: drafts wait for review.
+`/healthz` is the only path open without the login. `LEADS_FROM_NAME` and `LEADS_FROM_EMAIL` set the From line
+on each draft; the To address can be edited before approving, and the edit is kept with the draft. Nothing is ever sent: drafts wait for review.
 
 ## How a company gets onto the list
 

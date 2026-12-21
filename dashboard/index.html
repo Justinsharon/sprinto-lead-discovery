@@ -123,6 +123,9 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .field { display: block; margin: 10px 0 4px; font-size: 12px; color: var(--text-secondary); }
 .editor input, .editor textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--border); border-radius: 8px;
   padding: 9px 11px; background: var(--surface-1); color: var(--text-primary); }
+.addr { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.addr .email { font-size: 13px; }
+.editor .addr input { flex: 1 1 220px; width: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .editor textarea { min-height: 260px; line-height: 1.55; resize: vertical; }
 .editor input[readonly], .editor textarea[readonly] { background: var(--surface-2); }
 .actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
@@ -368,6 +371,13 @@ function evidenceHtml(l) {
     <h3>Pages fetched</h3><div class="card"><table class="ev"><thead><tr><th>Rung</th><th>URL</th><th>Result</th><th>Cost</th></tr></thead><tbody>${pages || '<tr><td colspan="4" class="faint">none</td></tr>'}</tbody></table></div>`;
 }
 
+function toOf(l) { return draftOf(l)?.to || l.email?.address || ""; }
+function toNote(l, typed) {
+  const found = l.email?.address || "", to = (typed ?? toOf(l)).trim();
+  if (!to) return "No email found: type one in.";
+  if (found && to.toLowerCase() !== found.toLowerCase()) return `Edited by you, not checked by Hunter.io. Found address: ${esc(found)}`;
+  return l.email?.verified ? "Verified by Hunter.io" : esc(l.email?.method ? `Unverified: ${l.email.method}` : "Unverified");
+}
 function draftHtml(l) {
   if (!reviewable(l)) return `<div class="note">No draft: ${esc(l.company)} did not pass the ICP score, so no contact was searched.</div>`;
   if (!l.contact) return `<div class="note">No draft: nobody on the decision-maker ladder was found. Hand this one to a human.</div>`;
@@ -376,7 +386,13 @@ function draftHtml(l) {
   const done = d.status !== "pending", shown = done && d.final ? d.final : last;
   const lessons = (last.lessons_applied || []).map((id) => S.feedback.lessons.find((x) => x.id === id)).filter(Boolean);
   return `<div class="editor">
-    <span class="field">To</span><div><b>${esc(l.contact.name)}</b> &lt;<span class="email">${esc(l.email?.address || "no email yet")}</span>&gt; · ${esc(l.contact.title)}</div>
+    <span class="field">From</span><div class="addr">${S.sender?.email
+      ? `${S.sender.name ? `<b>${esc(S.sender.name)}</b>` : ""}<span class="email">&lt;${esc(S.sender.email)}&gt;</span>`
+      : '<span class="faint">not set: add LEADS_FROM_NAME and LEADS_FROM_EMAIL in the host settings</span>'}</div>
+    <label class="field" for="to">To</label><div class="addr"><b>${esc(l.contact.name)}</b>
+      <input id="to" type="email" autocomplete="off" spellcheck="false" value="${esc(toOf(l))}" placeholder="name@company.com" ${done ? "readonly" : ""} aria-label="Recipient email">
+      <span class="sub">${esc(l.contact.title)}</span></div>
+    <div class="sub" id="tonote">${toNote(l)}</div>
     <label class="field" for="subj">Subject</label><input id="subj" value="${esc(shown.subject)}" ${done ? "readonly" : ""}>
     <label class="field" for="body">Body</label><textarea id="body" ${done ? "readonly" : ""}>${esc(shown.body)}</textarea>
     ${done ? `<div class="actions"><span class="pill ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
@@ -409,6 +425,7 @@ function wireEditor(l) {
   const last = latest(l); if (!last || !$("#approve")) return;
   const upd = () => { DIRTY = true; $("#meter").textContent = `You've changed ${changedPct(last.subject + " \n " + last.body, $("#subj").value + " \n " + $("#body").value)}%`; };
   $("#subj").oninput = upd; $("#body").oninput = upd;
+  $("#to").oninput = () => { DIRTY = true; $("#tonote").innerHTML = toNote(l, $("#to").value); };
   $("#approve").onclick = () => send(l, "approve");
   $("#save").onclick = () => send(l, "edit", $("#subj").value, $("#body").value);
   $("#reject").onclick = () => { const r = prompt("Why reject it? (this teaches the next draft)"); if (r !== null) send(l, "reject", "", "", r); };
@@ -419,7 +436,9 @@ async function api(path, body) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j;
 }
 async function send(l, action, subject = "", body = "", reason = "") {
-  try { await api("/api/review", {lead_id: l.domain, action, subject, body, reason}); DIRTY = false; await refresh(); openDetail(SEL, true); }
+  const to = ($("#to")?.value || "").trim();
+  if (action !== "reject" && to && !$("#to").checkValidity()) { alert("That To address is not a valid email."); return $("#to").focus(); }
+  try { await api("/api/review", {lead_id: l.domain, action, subject, body, reason, to}); DIRTY = false; await refresh(); openDetail(SEL, true); }
   catch (e) { alert(e.message); }
 }
 
@@ -460,7 +479,7 @@ $("#csv").onclick = () => {
   const cell = (x) => { let s = String(x ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const cols = ["company", "domain", "verdict", "score", "poc_name", "poc_title", "rung", "poc_email", "email_source", "draft_status", "subject", "body", "funding_news"];
   const lines = leads().filter(reviewable).map((l) => { const d = draftOf(l), x = d?.final || latest(l) || {};
-    return [l.company, l.domain, l.verdict, l.score?.total, l.contact?.name, l.contact?.title, l.contact?.rung, l.email?.address, l.email?.method,
+    return [l.company, l.domain, l.verdict, l.score?.total, l.contact?.name, l.contact?.title, l.contact?.rung, toOf(l), d?.to ? "edited by you" : l.email?.method,
       d?.status, x.subject, x.body, l.news?.url].map(cell).join(","); });
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([[cols.join(","), ...lines].join("\n")], {type: "text/csv"}));
   a.download = "sprinto-shortlist.csv"; a.click();

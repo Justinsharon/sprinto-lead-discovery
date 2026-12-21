@@ -40,6 +40,9 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     host = host or os.environ.get("LEADS_HOST", "127.0.0.1")
     user = os.environ.get("LEADS_DASHBOARD_USER", "growth")
     password = os.environ.get("LEADS_DASHBOARD_PASSWORD", "")
+    # who the drafts go out from: set on the host, never in this public repo
+    sender = {"name": os.environ.get("LEADS_FROM_NAME", "").strip(),
+              "email": os.environ.get("LEADS_FROM_EMAIL", "").strip()}
     if host not in ("127.0.0.1", "localhost", "::1") and not password:
         # the dashboard shows real people's names and emails: never expose it without a login
         raise SystemExit(f"refusing to listen on {host} without LEADS_DASHBOARD_PASSWORD set")
@@ -94,7 +97,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 return
             if self.path.startswith("/api/state"):
                 run, reviewer = current()
-                return self._json(200, {"run": run, **reviewer.state()})
+                return self._json(200, {"run": run, "sender": sender, **reviewer.state()})
             if self.path in ("/", ""):
                 self.send_response(302)
                 self.send_header("Location", "/dashboard/")
@@ -119,7 +122,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 _, reviewer = current()
                 if self.path == "/api/review":
                     rec = reviewer.review(body.get("lead_id", ""), body.get("action", ""), body.get("subject", ""),
-                                          body.get("body", ""), body.get("reason", ""))
+                                          body.get("body", ""), body.get("reason", ""), body.get("to") or "")
                     return self._json(200, {"record": rec})
                 if self.path == "/api/redraft":
                     reviewer.redraft(body.get("lead_id", ""))
