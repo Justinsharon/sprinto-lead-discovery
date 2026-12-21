@@ -112,6 +112,9 @@ GMAIL_POLL_SECONDS = max(10, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "20"
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)
+# Demo Day: the dashboard opens with no login, and every email goes to one hard-coded inbox
+PUBLIC = os.environ.get("LEADS_PUBLIC", "").strip().lower() in ("1", "true", "on", "yes")
+DEMO_RECIPIENT = os.environ.get("LEADS_DEMO_RECIPIENT", "").strip().lower()
 ALERT_EMAIL = os.environ.get("LEADS_ALERT_EMAIL", "").strip()     # hand-off alerts; default: the connected Gmail
 # Sprinto's existing customers (domains): never sent cold outreach (Session 3's "pitching existing customers")
 EXISTING_CUSTOMERS = {d.strip().lower().removeprefix("www.") for d in os.environ.get("LEADS_EXISTING_CUSTOMERS", "").split(",") if d.strip()}

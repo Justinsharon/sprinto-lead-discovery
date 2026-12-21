@@ -200,6 +200,9 @@ class HubSpot:
         """Bring one lead up to date in HubSpot. Returns its record (ids, status, deal link)."""
         sent = draft.get("sent") or {}
         email = (sent.get("to") or "").strip().lower()
+        found = ((lead.get("email") or {}).get("address") or "").strip().lower()
+        if found and email == config.DEMO_RECIPIENT:
+            email = found                          # Demo Day: one inbox for all, but each company keeps its own contact
         if not email:
             return {}
         rec = self.db["leads"].setdefault(lid, {})
@@ -229,7 +232,7 @@ class HubSpot:
             if not rec.get("first_note"):
                 first_mail = draft.get("final") or {}
                 rec["first_note"] = self._note(
-                    f"<p><b>First email sent</b> to {html.escape(email)}</p><p><b>{html.escape(first_mail.get('subject') or '')}</b></p>"
+                    f"<p><b>First email sent</b> to {html.escape(sent.get('to') or email)}</p><p><b>{html.escape(first_mail.get('subject') or '')}</b></p>"
                     f"<p>{html.escape(first_mail.get('body') or '').replace(chr(10), '<br>')}</p>",
                     sent.get("at") or _now(), [("contacts", rec["contact"]), ("companies", rec["company"])])
             if status:

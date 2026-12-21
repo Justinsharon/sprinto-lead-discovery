@@ -141,7 +141,7 @@ class Reviewer:
         (`gmail` then holds the thread to watch for replies)."""
         if self.read_only:
             raise PermissionError("demo data is read-only")
-        to = (to or "").strip()
+        to = config.DEMO_RECIPIENT or (to or "").strip()   # Demo Day: one hard-coded inbox, whatever the page sends
         if not EMAIL_RE.fullmatch(to):
             raise ValueError("a valid To address is needed")
         with LOCK:
@@ -165,7 +165,7 @@ class Reviewer:
             raise PermissionError("demo data is read-only")
         if lid.lower().removeprefix("www.") in config.EXISTING_CUSTOMERS:
             raise PermissionError(f"{lid} is an existing Sprinto customer: no cold outreach")
-        to = (to or "").strip()
+        to = config.DEMO_RECIPIENT or (to or "").strip()
         if not EMAIL_RE.fullmatch(to):
             raise ValueError("a valid To address is needed")
         with LOCK:

@@ -217,3 +217,32 @@ def test_existing_customers_never_get_cold_outreach(tmp_path, monkeypatch):
     rv = Reviewer(tmp_path, [{"domain": "ledgerly.test", "verdict": "qualify"}], llm=None)
     with pytest.raises(PermissionError, match="existing Sprinto customer"):
         rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")
+
+
+def test_demo_day_recipient_overrides_the_address_and_opt_outs_stay_per_company(tmp_path, monkeypatch):
+    from sprinto_leads import config
+    from sprinto_leads.review import Reviewer
+    from sprinto_leads.suppress import Suppression
+    monkeypatch.setattr(config, "DEMO_RECIPIENT", "info@demo.test")
+    rv = Reviewer(tmp_path, [{"domain": "a.test", "verdict": "qualify"}], llm=None)
+    rv.book.data["a.test"] = {"status": "approved", "versions": [], "final": {"subject": "S", "body": "B"}}
+    assert rv.ready_to_send("a.test", "someone@a.test")["to"] == "info@demo.test"
+    sup = Suppression(tmp_path)
+    sup.add("info@demo.test", "a.test")                      # company A opts out in the shared demo inbox
+    assert sup.has("info@demo.test", "a.test") and not sup.has("info@demo.test", "b.test")
+    sup.add("real@c.test", "c.test")                          # outside the demo inbox, the address is blocked too
+    assert sup.has("real@c.test", "other.test")
+
+
+def test_hubspot_keeps_one_contact_per_company_in_demo_mode(tmp_path, monkeypatch):
+    from sprinto_leads import config
+    from sprinto_leads.hubspot import HubSpot
+    from tests.test_hubspot import FakeHub
+    monkeypatch.setattr(config, "DEMO_RECIPIENT", "info@demo.test")
+    f = FakeHub()
+    hub = HubSpot(tmp_path, "pat-test", f)
+    for dom, who in (("a.test", "ann@a.test"), ("b.test", "bob@b.test")):
+        lead = {"company": dom, "contact": {"name": "X Y"}, "email": {"address": who}}
+        hub.sync(dom, lead, {"final": {"subject": "s", "body": "b"}, "sent": {"to": "info@demo.test", "at": "2026-12-21T10:00:00Z"}}, None)
+    emails = sorted(v["email"] for v in f.objects.values() if v.get("email"))
+    assert emails == ["ann@a.test", "bob@b.test"]

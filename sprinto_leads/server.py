@@ -52,7 +52,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     # who the drafts go out from: set on the host, never in this public repo
     sender = {"name": os.environ.get("LEADS_FROM_NAME", "").strip(),
               "email": os.environ.get("LEADS_FROM_EMAIL", "").strip()}
-    if host not in ("127.0.0.1", "localhost", "::1") and not password:
+    if host not in ("127.0.0.1", "localhost", "::1") and not password and not config.PUBLIC:
         # the dashboard shows real people's names and emails: never expose it without a login
         raise SystemExit(f"refusing to listen on {host} without LEADS_DASHBOARD_PASSWORD set")
     llm = llm or LLM()
@@ -72,8 +72,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
 
     def mailer(lid: str, to: str, subject: str, body: str) -> dict:
         """The agent's only way to send: a reply in the lead's own Gmail thread, to the address that thread is with."""
-        if suppressed.has(to):
-            raise PermissionError(f"{to} asked not to be emailed")
+        if suppressed.has(to, lid):
+            raise PermissionError(f"{lid} asked not to be emailed")
         _, rv = current()
         d = rv.book.data.get(lid) or {}
         tid = (d.get("sent") or {}).get("thread_id")
@@ -251,7 +251,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             pass
 
         def _authorized(self) -> bool:
-            if not password or check_auth(self.headers.get("Authorization"), user, password):
+            if config.PUBLIC or not password or check_auth(self.headers.get("Authorization"), user, password):
                 return True
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="Sprinto leads", charset="UTF-8"')
@@ -283,7 +283,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
-                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS,
+                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS, "demo_recipient": config.DEMO_RECIPIENT, "public": config.PUBLIC,
                                         "suppressed": len(suppressed.all()),
                                         "gmail_poll": config.GMAIL_POLL_SECONDS, "hubspot": hub.status(), "hubspot_leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error", "synced_at")}
                                                                                    for k, r in hub.db["leads"].items()},
@@ -361,8 +361,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     # sends only the approved text: the browser picks the address, never the words
                     lid = body.get("lead_id", "")
                     m = reviewer.ready_to_send(lid, body.get("to") or "")
-                    if suppressed.has(m["to"]):
-                        raise PermissionError(f"{m['to']} asked not to be emailed")
+                    if suppressed.has(m["to"], lid):
+                        raise PermissionError(f"{lid} asked not to be emailed")
                     try:
                         res = gmail.send(m["to"], m["subject"], m["body"])
                     except GmailError as e:

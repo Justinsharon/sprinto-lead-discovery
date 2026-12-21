@@ -199,3 +199,14 @@ def test_only_test_addresses_can_be_reset(monkeypatch):
     monkeypatch.setattr(config, "TEST_EMAILS", ["me@example.org", "@test.example"])
     assert config.is_test_address("Me@Example.org") and config.is_test_address("a@test.example")
     assert not config.is_test_address("ceo@prospect.com") and not config.is_test_address("")
+
+
+def test_public_mode_opens_without_a_login(tmp_path, monkeypatch):
+    from sprinto_leads import config
+    monkeypatch.setenv("LEADS_DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "PUBLIC", True)
+    port = 8796
+    threading.Thread(target=server.serve, args=(port, tmp_path, DemoLLM()), daemon=True).start()
+    time.sleep(0.5)
+    code, state = call(port, "/api/state")
+    assert code == 200 and state["public"] is True

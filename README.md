@@ -221,6 +221,16 @@ page; if it isn't, the claim is thrown out and listed in the dashboard.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the evidence map, the limits and why each decision was made.
 
+## Demo Day settings
+
+- `LEADS_PUBLIC=1`: the dashboard opens with no login (the brief requires it). Anyone with the link can see
+  the leads and press every button, so share the link only with the judges.
+- `LEADS_DEMO_RECIPIENT=<address>`: every email goes to that one inbox, whatever the To field says; the page
+  shows the hard-coded address and the contact that was found. Opt-outs then count per company, not per
+  address, so one "unsubscribe" in the shared inbox stops only that company; each company keeps its own
+  HubSpot contact (the person found). Add the same address to `LEADS_TEST_EMAILS` to reset threads while
+  rehearsing.
+
 ## Existing customers
 
 `LEADS_EXISTING_CUSTOMERS` (comma-separated domains) blocks cold outreach to companies that already pay

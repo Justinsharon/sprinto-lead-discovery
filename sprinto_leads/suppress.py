@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import config
 from .feedback import LOCK
 
 
@@ -17,15 +18,23 @@ class Suppression:
             return {}
 
     def add(self, email: str, lead_id: str = ""):
-        if not email:
+        """Stop emailing this company. The address is blocked too, except the Demo Day inbox, which every
+        company's email goes to: one opt-out there must not silence the others."""
+        email = (email or "").strip().lower()
+        if not email and not lead_id:
             return
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with LOCK:
             d = self._load()
-            d[email.strip().lower()] = {"lead_id": lead_id, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            if lead_id:
+                d[f"lead:{lead_id}"] = {"email": email, "at": now}
+            if email and email != config.DEMO_RECIPIENT:
+                d[email] = {"lead_id": lead_id, "at": now}
             self.path.write_text(json.dumps(d, indent=1))
 
-    def has(self, email: str) -> bool:
-        return (email or "").strip().lower() in self._load()
+    def has(self, email: str, lead_id: str = "") -> bool:
+        d = self._load()
+        return (bool(lead_id) and f"lead:{lead_id}" in d) or (email or "").strip().lower() in d
 
     def all(self) -> dict:
         return self._load()
