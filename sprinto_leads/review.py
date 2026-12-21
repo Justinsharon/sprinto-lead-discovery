@@ -49,8 +49,9 @@ def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=pri
         if d and d["status"] != "pending":
             continue
         last = book.latest(lid)
-        if last and last["lessons_version"] >= store.version and not only:
-            continue
+        to = (lead.get("contact") or {}).get("name")
+        if last and last["lessons_version"] >= store.version and last.get("contact") == to and not only:
+            continue   # up to date: same lessons, same addressee (a new POC needs a new draft)
         try:
             v = write_draft(lead, llm, store.top_lessons(), store.examples_for(lead), store.version)
         except Exception as e:  # model down: keep the old draft, say why
@@ -59,6 +60,7 @@ def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=pri
             log(f"draft failed for {lead['company']}: {e}")
             continue
         book.data.setdefault(lid, {"versions": [], "status": "pending"}).pop("error", None)
+        v["contact"] = to
         book.add_version(lid, v)
         made += 1
         log(f"drafted {lead['company']} (lessons v{store.version}, personalization {v['personalization']})")
