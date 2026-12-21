@@ -52,10 +52,11 @@ class Store:
         self.data = json.loads(path.read_text()) if path.exists() else {"version": 0, "records": [], "lessons": []}
 
     def save(self):
-        tmp = self.path.with_suffix(".tmp")
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(self.data, indent=1))
-        tmp.replace(self.path)
+        with LOCK:   # the review thread and the learning worker both save; they share one temp file
+            tmp = self.path.with_suffix(".tmp")
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(self.data, indent=1))
+            tmp.replace(self.path)
 
     @property
     def version(self) -> int:
