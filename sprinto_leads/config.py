@@ -47,14 +47,18 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), 
 # RSS feeds of funding news. Google News RSS search is NOT used: its robots.txt disallows /rss/search
 # for all bots (and names Claude's crawlers), and this agent respects robots.txt. FinSMEs is not used
 # either: it answers bots with a 403 challenge, and a challenge is a barrier to respect, not to bypass.
+# Same for TechFundingNews (Cloudflare challenge). Entrackr and Tech.eu have no usable funding feed.
+# Inc42's robots.txt disallows query strings, so only its first page (the last day or two) is read.
 FEEDS = {
     "techcrunch": "https://techcrunch.com/category/fundraising/feed/",
     "crunchbase_news": "https://news.crunchbase.com/feed/",
+    "eu_startups": "https://www.eu-startups.com/category/fundin/feed/",   # European rounds, 10 per page
+    "inc42": "https://inc42.com/feed/",                                     # Indian startup news
 }
-MAX_FEED_PAGES = 10          # WordPress feeds page with ?paged=N; read back until the news window ends
+MAX_FEED_PAGES = 40          # WordPress feeds page with ?paged=N; read back until the news window ends
 NEWS_WINDOW_DAYS = int(os.environ.get("LEADS_NEWS_WINDOW_DAYS", "30"))   # how far back to read news
 FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
-MAX_ROUND_LOOKUPS = 40       # articles read to find a round the headline does not name
+MAX_ROUND_LOOKUPS = 80       # articles read to find a round the headline does not name
 ALLOWED_ROUNDS = {"series a", "series b", "series c"}
 MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "13"))          # shortlist: 12-13 a week
 

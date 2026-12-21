@@ -44,7 +44,7 @@ drafts, lessons); Sonnet requests turn on the API's server-side fallback, so a s
 on another model. With Gemini they are `gemini-2.5-flash` and `gemini-2.5-pro`; if your key is not
 offered one of them, the newest Flash or Pro model it is offered is used instead.
 `python -m sprinto_leads --llm gemini run` (or `LEADS_LLM_PROVIDER=anthropic|gemini|openrouter`) forces a route;
-`LEADS_MODEL_FAST` / `LEADS_MODEL_SMART` change the models; `LEADS_MAX_COMPANIES` (default 13) the
+`LEADS_MODEL_FAST` / `LEADS_MODEL_SMART` change the models; `LEADS_MAX_COMPANIES` (default 13; 60 on Render) the
 shortlist; `LEADS_HUNTER_MAX_CALLS` (default 26) caps Hunter credits per run. Hunter's free plan has
 25 searches a month.
 
@@ -73,7 +73,7 @@ on each draft; the To address can be edited before approving, and the edit is ke
 
 ## How a company gets onto the list
 
-1. **Rubric 1, from the news.** Headlines from TechCrunch's fundraising feed and Crunchbase News are
+1. **Rubric 1, from the news.** Headlines from TechCrunch's fundraising feed, Crunchbase News, EU-Startups funding and Inc42 are
    triaged by a small model (who raised, which round, is it B2B software); plain code keeps only
    Series A–C B2B software, one row per company, most recent first.
 2. **Website.** Taken from the company's own link in the funding article. If there is none, the model

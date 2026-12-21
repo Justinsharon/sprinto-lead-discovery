@@ -28,3 +28,5 @@ services:
         value: deepseek/deepseek-v4.1-flash-1214
       - key: LEADS_NEWS_WINDOW_DAYS
         value: "120"
+      - key: LEADS_MAX_COMPANIES        # 120 days of four feeds gave 64 Series A-C B2B companies
+        value: "60"
