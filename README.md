@@ -128,9 +128,15 @@ stay under ~110 words. Facts come only from the knowledge pack: `sprinto_leads/k
 decks) plus sprinto.com pages (`LEADS_KNOWLEDGE_URLS`, cached a day). Times offered are weekdays inside
 `LEADS_WORK_HOURS` (10–18) in `LEADS_TIMEZONE` (IST), from Calendly when `CALENDLY_TOKEN` is set.
 
+**After the call is booked** it keeps listening: "can we move it?" moves the calendar event (the invite updates,
+same Meet link) and confirms; "we need to cancel" cancels the event and closes kindly; a question is answered
+with the booking left as it is; "thanks, see you then" needs no reply. A time more than 30 days out is never
+booked: it becomes a follow-up two weeks before that date.
+
 **It hands the thread to you** (with the reason) when they ask about pricing, contracts, security
 questionnaires or anything the knowledge pack doesn't answer, when they're upset, when the reply is unclear,
-after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails. Each email and each booking
+after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails, and emails you
+("Needs you: Company", to `LEADS_ALERT_EMAIL` or else the connected Gmail) so it isn't missed. Each email and each booking
 happens once only, even after a restart.
 
 **Autopilot** (header switch; default from `LEADS_AUTOPILOT`, on) lets it send and book by itself. Off, or
@@ -183,7 +189,9 @@ read on `crm.schemas.contacts`), every conversation is mirrored into HubSpot wit
 - The **meeting** with its time and Meet link, and every email both ways as a **note** on the deal.
 
 It writes only what changed and remembers the ids in `data/hubspot.json`, so nothing is duplicated. A failure
-shows on the dashboard ("not logged") with a **Retry HubSpot** button. Test conversations get "(test)" in the
+shows on the dashboard ("not logged") with a **Retry HubSpot** button. Moving or cancelling a call updates the
+HubSpot meeting too. Add the `crm.objects.owners.read` scope to the key to have deals and meetings assigned
+to you, so the meetings also show under your own activities. Test conversations get "(test)" in the
 deal name.
 
 ## The review gate and the feedback loop
@@ -212,6 +220,11 @@ Every field the model fills carries a verbatim quote and its URL. Code checks th
 page; if it isn't, the claim is thrown out and listed in the dashboard.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the evidence map, the limits and why each decision was made.
+
+## Existing customers
+
+`LEADS_EXISTING_CUSTOMERS` (comma-separated domains) blocks cold outreach to companies that already pay
+Sprinto: their drafts can't be sent.
 
 ## Data and privacy
 

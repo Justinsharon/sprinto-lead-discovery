@@ -10,6 +10,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import config
 from .drafts import write_draft
 from .feedback import LOCK, Store, disagreement, series
 
@@ -162,6 +163,8 @@ class Reviewer:
         """The approved email, checked before anything goes out. Raises if it can't be sent."""
         if self.read_only:
             raise PermissionError("demo data is read-only")
+        if lid.lower().removeprefix("www.") in config.EXISTING_CUSTOMERS:
+            raise PermissionError(f"{lid} is an existing Sprinto customer: no cold outreach")
         to = (to or "").strip()
         if not EMAIL_RE.fullmatch(to):
             raise ValueError("a valid To address is needed")

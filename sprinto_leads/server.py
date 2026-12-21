@@ -91,6 +91,39 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         except SlotClash as e:
             raise SlotTaken(str(e)) from None
 
+    def mover(st: dict, slot: dict) -> dict:
+        from .sequence2 import SlotTaken
+        try:
+            return gmail.move(st["booking"]["event_id"], slot["start"], config.MEETING_MINUTES,
+                              buffer_minutes=config.BUFFER_MINUTES)
+        except SlotClash as e:
+            raise SlotTaken(str(e)) from None
+
+    def canceller(st: dict) -> dict:
+        return gmail.cancel(st["booking"]["event_id"])
+
+    alerts_path = data_dir / "alerts.json"
+
+    def notify(st: dict, reason: str):
+        """Hand-off alert: an email to the Growth Lead (Session 3: email for internal alerts only), once per hand-off."""
+        to = config.ALERT_EMAIL or gmail.email
+        if not gmail.connected or not to:
+            return
+        key = f"{st.get('lead_id')}:{len(st.get('history') or [])}"
+        try:
+            sent = json.loads(alerts_path.read_text())
+        except (OSError, ValueError):
+            sent = {}
+        if key in sent:
+            return
+        base = config.PUBLIC_URL or os.environ.get("RENDER_EXTERNAL_URL", "")
+        body = (f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} needs you.\n\n"
+                f"Why: {reason}\n\nTheir latest reply:\n{(st.get('last_reply') or '')[:1500]}\n\n"
+                f"The agent has not replied. Open the conversation: {base}/dashboard/")
+        gmail.send(to, f"Needs you: {st.get('company')}", body)
+        sent[key] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        alerts_path.write_text(json.dumps(sent, indent=1))
+
     def scheduler():
         """Sequence 2, created on first use so a server without the LangGraph extras still serves the review queue."""
         if "s" not in sched:
@@ -100,10 +133,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 data_dir, llm, mailer=mailer if gmail.connected else None,
                 booker=booker, autopilot=lambda: autopilot() and gmail.connected,
                 knowledge=knowledge.text, lessons=lambda: current()[1].store.top_lessons(),
-                suppress=lambda email, lid: suppressed.add(email, lid))
+                suppress=lambda email, lid: suppressed.add(email, lid), notify=notify)
         s = sched["s"]
         s.mailer = mailer if gmail.connected else None
         s.booker = booker if gmail.connected and gmail.can_book else None
+        s.mover = mover if gmail.connected and gmail.can_book else None
+        s.canceller = canceller if gmail.connected and gmail.can_book else None
         return s
 
     cal_check = {}
@@ -345,7 +380,14 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if self.path == "/api/hubspot/sync":
                     if not hub.configured:
                         return self._json(409, {"error": "set HUBSPOT_TOKEN on the host first"})
+                    if body.get("refresh_owner"):
+                        (hub.db.get("setup") or {}).pop("owner", None)
                     res = hub_sync(body.get("lead_id") or None)
+                    if body.get("verify"):
+                        try:
+                            return self._json(200, {"verify": {k: hub.verify(k) for k in res}})
+                        except Exception as e:
+                            return self._json(502, {"error": str(e)[:300]})
                     return self._json(200, {"hubspot": hub.status(), "setup": {k: v for k, v in (hub.db.get("setup") or {}).items() if k != "stages"},
                                             "leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error")} for k, r in res.items()}})
                 if self.path == "/api/s2/reset":

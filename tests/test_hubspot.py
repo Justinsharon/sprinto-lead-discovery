@@ -133,3 +133,29 @@ def test_status_of_each_outcome():
     assert status_of({"reply_kind": "maybe", "follow_up_at": "2027-03-01"}) == "later"
     assert status_of({"outcome": "opted_out"}) == "opted_out"
     assert status_of({"times_proposed": []}) == "replied"
+
+
+def test_moved_and_cancelled_meetings_follow_the_calendar(tmp_path):
+    f = FakeHub()
+    hub = HubSpot(tmp_path, "pat-test", f)
+    v = booked_view()
+    hub.sync("ledgerly.test", LEAD, DRAFT, v)
+    m = f.kind("meetings")[0]
+    moved = {**v, "slot": {"start": "2026-12-24T09:30:00Z", "label": "Thu"}, "history": v["history"] + [
+        {"who": "them", "at": "2026-12-21T13:00:00+00:00", "text": "can we move it?"}]}
+    hub.sync("ledgerly.test", LEAD, DRAFT, moved)
+    assert len(f.kind("meetings")) == 1 and m["hs_meeting_start_time"] == "2026-12-24T09:30:00Z"
+    gone = {**moved, "outcome": "not_interested", "booking": {}, "slot": {}}
+    hub.sync("ledgerly.test", LEAD, DRAFT, gone)
+    assert m["hs_meeting_outcome"] == "CANCELED" and f.kind("deals")[0]["sprinto_agent_status"] == "not_interested"
+
+
+def test_records_are_assigned_to_the_owner_when_the_key_can_read_owners(tmp_path):
+    class WithOwner(FakeHub):
+        def request(self, method, url, **kw):
+            if url.endswith("/crm/v3/owners"):
+                return R(200, {"results": [{"id": "77", "email": "me@example.org"}]})
+            return super().request(method, url, **kw)
+    f = WithOwner()
+    HubSpot(tmp_path, "pat-test", f).sync("ledgerly.test", LEAD, DRAFT, booked_view())
+    assert f.kind("deals")[0]["hubspot_owner_id"] == "77" and f.kind("meetings")[0]["hubspot_owner_id"] == "77"

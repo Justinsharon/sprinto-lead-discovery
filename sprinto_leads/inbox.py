@@ -60,10 +60,8 @@ def feed(lid: str, reviewer, scheduler, log=print) -> int:
                     "body": (d.get("final") or {}).get("body")}
         if not item:
             return n
-        if scheduler.started(lid):
-            p = scheduler.pending(lid)
-            if not p or p.get("kind") != "await_reply":
-                return n               # the agent is waiting on the Growth Lead; try again next pass
+        if not scheduler.takes_reply(lid):
+            return n                   # the agent is waiting on the Growth Lead, or a person owns the thread
         try:
             v = scheduler.reply(lid, item["text"], reviewer.lead(lid), sent)
         except ValueError as e:

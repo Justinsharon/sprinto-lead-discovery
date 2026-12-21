@@ -40,6 +40,10 @@ services:
         value: "3"
       - key: LEADS_TEST_EMAILS          # your own test addresses (comma-separated); their threads can be reset
         sync: false
+      - key: LEADS_ALERT_EMAIL          # where "Needs you" alerts go (default: the connected Gmail)
+        sync: false
+      - key: LEADS_EXISTING_CUSTOMERS   # comma-separated domains that already pay Sprinto: never cold-emailed
+        sync: false
       - key: LEADS_AUTOPILOT            # 1: the agent sends replies and books by itself; 0: asks you first
         value: "1"
       - key: LEADS_LLM_PROVIDER

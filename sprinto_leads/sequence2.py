@@ -36,7 +36,8 @@ from .calendly import CalendarTimeout, CalendarUnavailable, Calendly, with_retri
 from .feedback import LOCK
 
 REPLY_KINDS = ("interested", "confirms", "counter_proposes", "question", "maybe", "not_interested",
-               "opt_out", "out_of_office", "needs_human", "unclear")
+               "opt_out", "out_of_office", "needs_human", "ack", "unclear")
+BOOKABLE_DAYS = 30        # check_calendar: never book further out than this (Session 4's tool description)
 POSITIVE = ("interested", "confirms", "counter_proposes", "question")
 
 
@@ -197,6 +198,9 @@ WRITE_GOALS = {
     "checkin": "They asked you to check back around now. Remind them lightly of the earlier thread and offer the times below.",
     "nudge": "They have not replied. Write a short, friendly nudge (2-3 sentences) that re-offers the times below. No guilt, no pressure.",
     "confirm": "The meeting is booked: {slot}. A calendar invite with the Google Meet link was sent to them. Confirm it in 2-3 sentences.",
+    "reschedule": "A call is booked for {slot}, but they want to move it. Acknowledge it kindly, and offer the times below instead.",
+    "moved": "The call is moved to {slot}. The calendar invite was updated (same Google Meet link). Confirm it in 2-3 sentences.",
+    "answer_booked": "A call is booked for {slot}. Answer their question from the facts, then say you look forward to the call. No new times.",
     "close": "They are not interested. Thank them graciously in 1-2 sentences, leave the door open, no pitch, no times, no questions.",
 }
 
@@ -205,7 +209,7 @@ def classify_prompt(st: State) -> str:
     offered = [{"start": s["start"], "label": s["label"]} for s in st.get("times_proposed", [])]
     return f"""Today is {_now().astimezone(_tz()).strftime('%A %d %B %Y')} (time zone {config.TIMEZONE}).
 Times we offered so far: {json.dumps(offered) if offered else "none yet"}
-
+{booked_line(st)}
 Their reply:
 <<<
 {st.get('last_reply', '')[:4000]}
@@ -226,12 +230,22 @@ Rules:
 - out_of_office = an automatic away / vacation reply.
 - needs_human = pricing, discounts, contracts, legal or security questionnaires, anger or a complaint, a
   referral to someone else, or a product Sprinto does not sell.
+- ack = only thanks or an acknowledgement ("great, see you then"); nothing to answer or change.
+- If a call is already booked: wanting a different time = counter_proposes; postponing with no new time = maybe;
+  cancelling for good = not_interested.
 - unclear = you cannot tell."""
+
+
+def booked_line(st: State) -> str:
+    when = (st.get("booking") or {}).get("label") or (st.get("slot") or {}).get("label")
+    if st.get("meeting_status") == "confirmed" and when:
+        return f"A call is ALREADY BOOKED with them for {when}.\n"
+    return ""
 
 
 def write_prompt(st: State, kind: str, knowledge: str, lessons: list[dict]) -> str:
     goal = WRITE_GOALS[kind].format(follow_up=st.get("follow_up_at") or "a later date",
-                                   slot=(st.get("slot") or {}).get("label", ""))
+                                   slot=(st.get("slot") or {}).get("label") or (st.get("booking") or {}).get("label") or "")
     times = "\n".join(f"- {s['label']}" for s in st.get("candidates") or [])
     convo = "\n".join(f"[{h['who'].upper()} {h['at'][:10]}] {h['text'][:1200]}" for h in (st.get("history") or [])[-6:])
     rules = "\n".join(f"- {l['rule']}" for l in lessons) or "- (none yet)"
@@ -276,11 +290,14 @@ class Scheduler:
     def __init__(self, data_dir: Path, llm, calendar: Calendly | None = None,
                  mailer: Callable | None = None, booker: Callable | None = None,
                  autopilot: Callable[[], bool] = lambda: False, knowledge: Callable[[], str] = lambda: "",
-                 lessons: Callable[[], list] = lambda: [], suppress: Callable[[str, str], None] = lambda e, w: None):
+                 lessons: Callable[[], list] = lambda: [], suppress: Callable[[str, str], None] = lambda e, w: None,
+                 mover: Callable | None = None, canceller: Callable | None = None,
+                 notify: Callable = lambda st, reason: None):
         self.data_dir, self.llm = data_dir, llm
         self.cal = calendar if calendar is not None else Calendly()
         self.mailer, self.booker, self.autopilot = mailer, booker, autopilot
         self.knowledge, self.lessons, self.suppress = knowledge, lessons, suppress
+        self.mover, self.canceller, self.notify = mover, canceller, notify
         self.crm_path = data_dir / "crm.json"
         self.sent_path = data_dir / "sequence2_sent.json"
         self._lock = threading.RLock()
@@ -333,19 +350,50 @@ class Scheduler:
                 out["slot"] = offered[res["slot"]]
             else:                                  # "the second one works" but no exact match: ask a person
                 out["reply_kind"] = "unclear"
+        far = _now() + timedelta(days=BOOKABLE_DAYS)
+        def _when(t):
+            try:
+                return datetime.fromisoformat(t.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+        asked = [w for w in (_when(t) for t in out["asked_times"]) if w]
+        if kind == "counter_proposes" and asked and all(w > far for w in asked):
+            # check_calendar is for the next 30 days only: a later date becomes a follow-up before it
+            kind = out["reply_kind"] = "maybe"
+            when = (min(asked) - timedelta(days=14)).astimezone(_tz()).date().isoformat()
+            out["asked_times"] = []
+            out["reply_note"] += f" (asked for a time more than {BOOKABLE_DAYS} days out: following up nearer then)"
         if kind == "maybe":
             out["follow_up_at"] = when if when and when > _now().date().isoformat() else \
                 (_now() + timedelta(days=config.LATER_DAYS)).date().isoformat()
         if kind == "out_of_office" and when:
             out["waiting_since"] = datetime.combine(date.fromisoformat(when), time(9), _tz()).isoformat()
-        if out["reply_kind"] in ("counter_proposes",) and st.get("times_proposed"):
+        if st.get("meeting_status") == "confirmed" and kind == "counter_proposes":
+            out["reply_round"] = 0                 # moving a booked call starts a fresh round of proposals
+        elif out["reply_kind"] in ("counter_proposes",) and st.get("times_proposed"):
             out["reply_round"] = st.get("reply_round", 0) + 1
         out["calendar_checked"] = False if out["reply_kind"] in ("counter_proposes", "maybe") else st.get("calendar_checked", False)
+        if st.get("meeting_status") == "confirmed" and out["reply_kind"] == "question":
+            out["write_kind"], out["candidates"] = "answer_booked", []
         out["log"] = _ev(f"reply read as {out['reply_kind']}: {out['reply_note']}")
         return out
 
     def after_classify(self, st: State) -> str:
         k = st["reply_kind"]
+        if st.get("meeting_status") == "confirmed":     # a reply after the call is booked
+            if k == "confirms" and (st.get("slot") or {}).get("start") not in (None, (st.get("booking") or {}).get("start")):
+                return "verify_slot"               # they picked one of the new times we offered
+            if k in ("ack", "confirms", "interested", "out_of_office"):
+                return "update_crm"                # nothing to do; the booking stands
+            if k in ("not_interested", "opt_out"):
+                return "cancel_meeting"
+            if k == "question":
+                return "write_reply"
+            if k == "counter_proposes":
+                return "check_calendar"
+            return "hand_off"                      # postponing without a date, unclear, or needs a person
+        if k == "ack":
+            return "check_calendar" if not st.get("times_proposed") else "await_reply"
         if k == "opt_out":
             return "suppress"
         if k == "not_interested":
@@ -361,6 +409,27 @@ class Scheduler:
         if st.get("reply_round", 0) >= config.MAX_ROUNDS:
             return "hand_off"
         return "check_calendar"
+
+    def cancel_meeting(self, st: State) -> dict:
+        """They called off a booked call: cancel the calendar event (Google tells them), then close."""
+        b = st.get("booking") or {}
+        if not (self._auto("book") and self.canceller and b.get("event_id")):
+            return {"handoff_reason": f"they want to cancel the call booked for {b.get('label') or (st.get('slot') or {}).get('label')}",
+                    "log": _ev("they want to cancel the booked call: handing off")}
+        key = f"{st['lead_id']}:cancel:{b['event_id']}"
+        if not self._done(key):
+            try:
+                self._mark(key, self.canceller(st))
+            except Exception as e:
+                return {"handoff_reason": f"could not cancel the calendar event: {str(e)[:150]}",
+                        "log": _ev("cancelling the event failed: handing off")}
+        return {"meeting_status": "unscheduled", "booking": {}, "outcome": "",
+                "log": _ev(f"calendar event cancelled: {b.get('label') or (st.get('slot') or {}).get('label')}")}
+
+    def after_cancel(self, st: State) -> str:
+        if st.get("handoff_reason"):
+            return "hand_off"
+        return "suppress" if st.get("reply_kind") == "opt_out" else "plan_close"
 
     def suppress_node(self, st: State) -> dict:
         self.suppress(st.get("contact_email") or "", st.get("lead_id") or "")
@@ -395,7 +464,8 @@ class Scheduler:
         if len(picked) < 2:
             return {"calendar_checked": True, "candidates": [], "handoff_reason": "fewer than 2 free slots this week",
                     "log": _ev("not enough free slots: escalating")}
-        kind = st.get("write_kind") if st.get("write_kind") in ("nudge", "checkin") else (
+        kind = st.get("write_kind") if st.get("write_kind") in ("nudge", "checkin") else "reschedule" if (
+            st.get("meeting_status") == "confirmed") else (
             "retry" if st.get("reply_kind") == "slot_taken" else "answer" if st.get("questions")
             else "counter" if st.get("times_proposed") else "propose")
         src = "Calendly" if self.cal.configured else f"working hours {config.WORK_HOURS} {config.TIMEZONE}"
@@ -455,7 +525,9 @@ class Scheduler:
                "waiting_since": _now().isoformat(), "write_kind": "",
                "log": _ev(f"{kind} reply sent by {by}" + (": " + ", ".join(s["label"] for s in st["candidates"]) if st.get("candidates") else ""))}
         if st.get("candidates"):
-            out.update(times_proposed=st.get("times_proposed", []) + st["candidates"], meeting_status="pending_confirmation")
+            out.update(times_proposed=st.get("times_proposed", []) + st["candidates"])
+            if not (st.get("booking") or {}).get("event_id"):   # a booked call stays booked while we offer new times
+                out["meeting_status"] = "pending_confirmation"
         if kind == "nudge":
             out["nudges"] = st.get("nudges", 0) + 1
         if kind == "checkin":
@@ -509,21 +581,27 @@ class Scheduler:
 
     def book_meeting(self, st: State) -> dict:
         slot = {**st["slot"], "label": st["slot"].get("label") or label(st["slot"]["start"])}
+        old = st.get("booking") or {}
+        moving = st.get("meeting_status") == "confirmed" and old.get("event_id")
+        if moving and not (self._auto("book") and self.mover):
+            return {"handoff_reason": f"they want to move the call to {slot['label']}",
+                    "log": _ev("they want to move the booked call: handing off")}
         if self._auto("book"):
-            key = f"{st['lead_id']}:book:{slot['start']}"
+            key = f"{st['lead_id']}:" + (f"move:{old['event_id']}:{slot['start']}" if moving else f"book:{slot['start']}")
             done = self._done(key)
             if not done:
                 try:
-                    done = self.booker(st, slot)
+                    done = self.mover(st, slot) if moving else self.booker(st, slot)
                 except SlotTaken:
                     return {"reply_kind": "slot_taken", "slot": {}, "reply_round": st.get("reply_round", 0) + 1,
                             "calendar_checked": False, "log": _ev("the slot clashed on the calendar: proposing again")}
                 except Exception as e:
                     return {"handoff_reason": f"booking failed: {str(e)[:150]}", "log": _ev("booking failed: escalating")}
                 self._mark(key, done)
-            return {"slot": slot, "booking": done, "meeting_status": "confirmed", "outcome": "booked",
-                    "write_kind": "confirm", "candidates": [],
-                    "log": _ev(f"meeting booked on the calendar, invite sent: {slot['label']}")}
+            return {"slot": slot, "booking": {**old, **done, "label": slot["label"], "start": slot["start"]}, "meeting_status": "confirmed", "outcome": "booked",
+                    "write_kind": "moved" if moving else "confirm", "candidates": [],
+                    "log": _ev(f"meeting moved on the calendar, invite updated: {slot['label']}" if moving
+                               else f"meeting booked on the calendar, invite sent: {slot['label']}")}
         ans = interrupt({"kind": "approve_booking", "slot": slot, "link": booking_link(slot, st),
                          "via": "Calendly" if slot.get("url") else "Google Calendar"})
         if ans.get("taken"):
@@ -536,13 +614,17 @@ class Scheduler:
         if st.get("handoff_reason"):
             return "hand_off"
         if st.get("meeting_status") == "confirmed":
-            return "write_reply" if st.get("write_kind") == "confirm" else "update_crm"
+            return "write_reply" if st.get("write_kind") in ("confirm", "moved") else "update_crm"
         return "hand_off" if st.get("reply_round", 0) >= config.MAX_ROUNDS else "check_calendar"
 
     def hand_off(self, st: State) -> dict:
         reason = st.get("handoff_reason") or (
             f"{config.MAX_ROUNDS} rounds without a time" if st.get("reply_round", 0) >= config.MAX_ROUNDS
             else f"reply needs a person: {st.get('reply_note') or 'unclear'}")
+        try:
+            self.notify(st, reason)                # an email to the Growth Lead: a thread needs her
+        except Exception:
+            pass
         return {"outcome": "handed_off", "handoff_reason": reason, "log": _ev(f"handed to the Growth Lead: {reason}")}
 
     def update_crm(self, st: State) -> dict:
@@ -570,13 +652,16 @@ class Scheduler:
         nodes = {"classify": self.classify, "suppress": self.suppress_node, "plan_close": self.plan_close,
                  "plan_later": self.plan_later, "check_calendar": self.check_calendar, "write_reply": self.write_reply,
                  "send_reply": self.send_reply, "await_reply": self.await_reply, "verify_slot": self.verify_slot,
-                 "book_meeting": self.book_meeting, "hand_off": self.hand_off, "update_crm": self.update_crm}
+                 "book_meeting": self.book_meeting, "hand_off": self.hand_off, "update_crm": self.update_crm,
+                 "cancel_meeting": self.cancel_meeting}
         for name, fn in nodes.items():
             g.add_node(name, fn)
         g.add_edge(START, "classify")
         g.add_conditional_edges("classify", self.after_classify,
-                                ["suppress", "plan_close", "await_reply", "hand_off", "plan_later", "verify_slot", "check_calendar"])
+                                ["suppress", "plan_close", "await_reply", "hand_off", "plan_later", "verify_slot", "check_calendar",
+                                 "cancel_meeting", "write_reply", "update_crm"])
         g.add_edge("suppress", "update_crm")
+        g.add_conditional_edges("cancel_meeting", self.after_cancel, ["suppress", "plan_close", "hand_off"])
         g.add_edge("plan_close", "write_reply")
         g.add_edge("plan_later", "write_reply")
         g.add_conditional_edges("check_calendar", self.after_calendar, ["verify_slot", "write_reply", "hand_off"])
@@ -625,10 +710,36 @@ class Scheduler:
                 self.graph.invoke(init, self._cfg(lid))
             else:
                 p = self.pending(lid)
-                if not p or p["kind"] != "await_reply":
+                if p and p["kind"] == "await_reply":
+                    self.graph.invoke(Command(resume={"text": text}), self._cfg(lid))
+                elif not p and self.reopens(lid):
+                    # the thread had ended (booked, a no, or silence) and they wrote again: read it from the top
+                    v = self.view(lid)
+                    booked = v.get("outcome") == "booked"
+                    slot, b = v.get("slot") or {}, v.get("booking") or {}
+                    self.graph.invoke({
+                        "last_reply": text, "history": _said("them", text), "asked_times": [], "questions": [],
+                        "write_kind": "", "handoff_reason": "", "follow_up_at": "", "candidates": [],
+                        "outcome": "booked" if booked else "", "slot": slot if booked else {},
+                        "booking": {**b, "label": b.get("label") or slot.get("label"), "start": b.get("start") or slot.get("start")}
+                                   if booked else {},
+                        "log": _ev("they wrote again after the thread had ended")}, self._cfg(lid))
+                else:
                     raise ValueError("not waiting for a reply right now")
-                self.graph.invoke(Command(resume={"text": text}), self._cfg(lid))
             return self.view(lid)
+
+    def reopens(self, lid: str) -> bool:
+        """A new reply restarts a finished thread, unless a person owns it or they opted out."""
+        if not self.started(lid) or self.pending(lid):
+            return False
+        return self.view(lid).get("outcome") in ("booked", "not_interested", "no_response")
+
+    def takes_reply(self, lid: str) -> bool:
+        """Can a new reply from them be handed to the agent right now?"""
+        if not self.started(lid):
+            return True
+        p = self.pending(lid)
+        return (p or {}).get("kind") == "await_reply" or self.reopens(lid)
 
     def resume(self, lid: str, kind: str, answer: dict) -> dict:
         with self._lock:

@@ -112,6 +112,9 @@ GMAIL_POLL_SECONDS = max(10, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "20"
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)
+ALERT_EMAIL = os.environ.get("LEADS_ALERT_EMAIL", "").strip()     # hand-off alerts; default: the connected Gmail
+# Sprinto's existing customers (domains): never sent cold outreach (Session 3's "pitching existing customers")
+EXISTING_CUSTOMERS = {d.strip().lower().removeprefix("www.") for d in os.environ.get("LEADS_EXISTING_CUSTOMERS", "").split(",") if d.strip()}
 HUBSPOT_TOKEN = os.environ.get("HUBSPOT_TOKEN", "").strip()   # a HubSpot service key: mirror outreach into the CRM
 
 # Addresses (or @domains) you send test emails to; only their conversations can be reset from the dashboard.

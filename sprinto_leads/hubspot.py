@@ -153,6 +153,21 @@ class HubSpot:
             self._save()
         return s
 
+    def owner(self) -> str | None:
+        """The HubSpot user records are assigned to, so meetings show under their activities. Needs the
+        crm.objects.owners.read scope; without it records stay unassigned (they still show on the deal)."""
+        s = self.db.setdefault("setup", {})
+        if "owner" not in s:
+            try:
+                res = self._call("GET", "/crm/v3/owners", params={"limit": 10}).get("results", [])
+                s["owner"] = next((o["id"] for o in res if not o.get("archived")), None)
+                s.pop("owner_note", None)
+            except HubSpotError as e:
+                s["owner"], s["owner_note"] = None, str(e)[:200]
+            with self._lock:
+                self._save()
+        return s.get("owner")
+
     def deal_url(self, deal_id) -> str | None:
         portal = (self.db.get("setup") or {}).get("portal")
         return f"https://app.hubspot.com/contacts/{portal}/record/0-3/{deal_id}" if portal and deal_id else None
@@ -191,12 +206,15 @@ class HubSpot:
         status = status_of(view)
         history = (view or {}).get("history") or []
         booking = (view or {}).get("booking") or {}
-        print_ = json.dumps([email, status, len(history), booking.get("event_id"), (view or {}).get("handoff_reason")])
+        start = ((view or {}).get("slot") or {}).get("start") or booking.get("start")
+        print_ = json.dumps([email, status, len(history), booking.get("event_id"), start, (view or {}).get("handoff_reason"),
+                             bool((self.db.get("setup") or {}).get("owner"))])
         stamp = hashlib.sha1(print_.encode()).hexdigest()
         if rec.get("stamp") == stamp and not rec.get("error"):
             return rec
         try:
             s = self.setup()
+            owner = self.owner()
             company = lead.get("company") or lid
             if not rec.get("company"):
                 rec["company"] = self._company(lid, company)
@@ -221,6 +239,8 @@ class HubSpot:
                               "description": _summary(view, label)[:2000]}
                 if s.get("property"):
                     deal_props[PROP] = status
+                if owner:
+                    deal_props["hubspot_owner_id"] = owner
                 if booking and (view or {}).get("slot", {}).get("start"):
                     deal_props["closedate"] = _ts(view["slot"]["start"])
                 if rec.get("deal"):
@@ -240,9 +260,24 @@ class HubSpot:
                                h.get("at") or _now(), [("deals", rec["deal"]), ("contacts", rec["contact"])])
                     done.add(key)
                     rec["notes"] = sorted(done)
-                if booking.get("event_id") and rec.get("meeting_for") != booking["event_id"]:
-                    rec["meeting"] = self._meeting(view, company, rec)
-                    rec["meeting_for"] = booking["event_id"]
+                key = f"{booking.get('event_id')}|{start}"
+                if booking.get("event_id") and start and rec.get("meeting_for") != key:
+                    if rec.get("meeting") and not rec.get("meeting_cancelled"):   # moved: same meeting, new time
+                        self._call("PATCH", f"/crm/v3/objects/meetings/{rec['meeting']}",
+                                   json={"properties": self._meeting_props(view, company, owner)})
+                    else:
+                        rec["meeting"] = self._meeting(view, company, rec, owner)
+                        rec.pop("meeting_cancelled", None)
+                    rec["meeting_for"] = key
+                elif rec.get("meeting") and not booking.get("event_id") and not rec.get("meeting_cancelled"):
+                    self._call("PATCH", f"/crm/v3/objects/meetings/{rec['meeting']}",
+                               json={"properties": {"hs_meeting_outcome": "CANCELED"}})
+                    rec["meeting_cancelled"], rec["meeting_for"] = True, None
+                elif rec.get("meeting") and owner and not rec.get("meeting_owned"):
+                    self._call("PATCH", f"/crm/v3/objects/meetings/{rec['meeting']}",
+                               json={"properties": {"hubspot_owner_id": owner}})
+                if rec.get("meeting") and owner:
+                    rec["meeting_owned"] = True
             rec.update(status=status or "email_sent", stamp=stamp, error=None,
                        deal_url=self.deal_url(rec.get("deal")), synced_at=_now())
             self.last_error = None
@@ -253,19 +288,40 @@ class HubSpot:
             self._save()
         return rec
 
-    def _meeting(self, view: dict, company: str, rec: dict) -> str:
-        start = datetime.fromisoformat(view["slot"]["start"].replace("Z", "+00:00"))
-        end = start + timedelta(minutes=config.MEETING_MINUTES)
+    def _meeting_props(self, view: dict, company: str, owner: str | None) -> dict:
         b = view.get("booking") or {}
+        start = datetime.fromisoformat(((view.get("slot") or {}).get("start") or b["start"]).replace("Z", "+00:00"))
+        end = start + timedelta(minutes=config.MEETING_MINUTES)
         iso = lambda t: t.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        mid = self._call("POST", "/crm/v3/objects/meetings", json={"properties": {
-            "hs_timestamp": iso(start), "hs_meeting_title": f"Sprinto intro: {company}",
-            "hs_meeting_start_time": iso(start), "hs_meeting_end_time": iso(end),
-            "hs_meeting_location": b.get("meet") or "Google Meet", "hs_meeting_outcome": "SCHEDULED",
-            "hs_meeting_body": f"Booked by the agent. Google Meet: {b.get('meet') or '-'}. Calendar: {b.get('link') or '-'}"}})["id"]
+        props = {"hs_timestamp": iso(start), "hs_meeting_title": f"Sprinto intro: {company}",
+                 "hs_meeting_start_time": iso(start), "hs_meeting_end_time": iso(end),
+                 "hs_meeting_location": b.get("meet") or "Google Meet", "hs_meeting_outcome": "SCHEDULED",
+                 "hs_meeting_body": f"Booked by the agent. Google Meet: {b.get('meet') or '-'}. Calendar: {b.get('link') or '-'}"}
+        if owner:
+            props["hubspot_owner_id"] = owner
+        return props
+
+    def _meeting(self, view: dict, company: str, rec: dict, owner: str | None = None) -> str:
+        mid = self._call("POST", "/crm/v3/objects/meetings", json={"properties": self._meeting_props(view, company, owner)})["id"]
         for obj, oid in (("deals", rec["deal"]), ("contacts", rec["contact"])):
             self._assoc("meetings", mid, obj, oid)
         return mid
+
+    def verify(self, lid: str) -> dict:
+        """Read back from HubSpot what it holds for one lead's meeting and deal (to check, not to trust our notes)."""
+        rec, out = self.record(lid), {}
+        if rec.get("meeting"):
+            m = self._call("GET", f"/crm/v3/objects/meetings/{rec['meeting']}", ok_404=True, params={
+                "properties": "hs_meeting_title,hs_meeting_start_time,hs_meeting_outcome,hubspot_owner_id",
+                "associations": "deals,contacts"})
+            out["meeting"] = None if m is None else {**(m.get("properties") or {}), "linked": {
+                k: len(v.get("results", [])) for k, v in (m.get("associations") or {}).items()}}
+        if rec.get("deal"):
+            d = self._call("GET", f"/crm/v3/objects/deals/{rec['deal']}", ok_404=True, params={
+                "properties": f"dealname,dealstage,pipeline,{PROP},hubspot_owner_id", "associations": "meetings,notes,contacts"})
+            out["deal"] = None if d is None else {**(d.get("properties") or {}), "linked": {
+                k: len(v.get("results", [])) for k, v in (d.get("associations") or {}).items()}}
+        return out
 
     def record(self, lid: str) -> dict:
         return self.db["leads"].get(lid) or {}
@@ -276,7 +332,7 @@ class HubSpot:
         return {"configured": self.configured, "synced": sum(1 for r in leads if r.get("stamp") and not r.get("error")),
                 "errors": sum(1 for r in leads if r.get("error")), "error": self.last_error,
                 "pipeline": ("own" if s.get("pipeline") and s.get("pipeline") != "default" else "default") if s else None,
-                "portal": s.get("portal")}
+                "portal": s.get("portal"), "owner": s.get("owner"), "owner_note": s.get("owner_note")}
 
 
 def _now() -> str:

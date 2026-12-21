@@ -173,6 +173,8 @@ class Gmail:
             except ValueError:
                 msg = ""
             raise GmailError(f"Gmail answered {r.status_code}{': ' + msg if msg else ''}")
+        if r.status_code == 204 or getattr(r, "content", b"x") == b"":
+            return {}                              # e.g. a deleted calendar event
         return r.json()
 
     def _get(self, path: str, **params) -> dict:
@@ -233,6 +235,36 @@ class Gmail:
                               "conferenceData": {"createRequest": {"requestId": f"sprinto-{start:%Y%m%d%H%M}-{abs(hash(attendee)) % 10**8}",
                                                                    "conferenceSolutionKey": {"type": "hangoutsMeet"}}}})
         return {"event_id": ev.get("id"), "link": ev.get("htmlLink"), "meet": ev.get("hangoutLink")}
+
+    def move(self, event_id: str, start_iso: str, minutes: int, buffer_minutes: int = 15) -> dict:
+        """Reschedule a call the agent booked; Google sends the updated invite. Same clash rule as book,
+        ignoring the event itself."""
+        if not self.can_book:
+            raise GmailAuth("calendar access not granted: press Connect Gmail again and allow Calendar")
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+        end = start + timedelta(minutes=minutes)
+        pad = timedelta(minutes=buffer_minutes)
+        busy = self._call("GET", "/events", base=CAL, params={
+            "timeMin": (start - pad).isoformat(), "timeMax": (end + pad).isoformat(), "singleEvents": "true"})
+        clash = [e for e in busy.get("items", []) if e.get("id") != event_id and e.get("status") != "cancelled"
+                 and e.get("transparency") != "transparent" and "dateTime" in (e.get("start") or {})]
+        if clash:
+            raise SlotClash(f"{len(clash)} event(s) within {buffer_minutes} min of that time")
+        ev = self._call("PATCH", f"/events/{event_id}", base=CAL, params={"sendUpdates": "all"},
+                        json={"start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()}})
+        return {"event_id": ev.get("id") or event_id, "link": ev.get("htmlLink"), "meet": ev.get("hangoutLink")}
+
+    def cancel(self, event_id: str) -> dict:
+        """Cancel a call the agent booked; Google tells the guest."""
+        if not self.can_book:
+            raise GmailAuth("calendar access not granted: press Connect Gmail again and allow Calendar")
+        try:
+            self._call("DELETE", f"/events/{event_id}", base=CAL, params={"sendUpdates": "all"})
+        except GmailError as e:
+            if " 410" not in str(e) and " 404" not in str(e):   # already gone is what we wanted
+                raise
+        return {"cancelled": event_id}
 
 
 class SlotClash(GmailError):

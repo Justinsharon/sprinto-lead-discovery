@@ -207,3 +207,13 @@ def test_strip_quoted_drops_signature_and_footer():
     assert strip_quoted(text) == "Sounds good, Tuesday works."
     assert strip_quoted("Yes please.\n-- \nAsha\nHead of Eng") == "Yes please."
     assert strip_quoted("Pros - fast\nCons - none") == "Pros - fast\nCons - none"
+
+
+def test_existing_customers_never_get_cold_outreach(tmp_path, monkeypatch):
+    import pytest
+    from sprinto_leads import config
+    from sprinto_leads.review import Reviewer
+    monkeypatch.setattr(config, "EXISTING_CUSTOMERS", {"ledgerly.test"})
+    rv = Reviewer(tmp_path, [{"domain": "ledgerly.test", "verdict": "qualify"}], llm=None)
+    with pytest.raises(PermissionError, match="existing Sprinto customer"):
+        rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")

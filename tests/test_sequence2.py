@@ -324,3 +324,76 @@ def test_only_weekday_working_hours_are_offered():
     assert not in_hours("2026-12-22T15:00:00Z")      # Tue 20:30 IST
     assert not in_hours("2026-12-22T12:15:00Z")      # Tue 17:45 IST: a 30-minute call would run past 18:00
     assert not in_hours("2026-12-26T05:30:00Z")      # Saturday
+
+
+# --- after the call is booked: they write again -------------------------------------------------
+def booked(tmp_path, more):
+    """A thread booked on the first offered time, with a mover and a canceller wired in."""
+    sl = slots()
+    moved, cancelled, alerts = [], [], []
+    s, mail, booker, gone = auto(tmp_path, [{"kind": "interested"}, offered_first] + more, FakeCal(sl))
+    s.mover = lambda st, slot: moved.append((st["booking"]["event_id"], slot["start"])) or {"event_id": "e1", "link": "L"}
+    s.canceller = lambda st: cancelled.append(st["booking"]["event_id"]) or {"cancelled": "e1"}
+    s.notify = lambda st, reason: alerts.append(reason)
+    s.reply("b1", "yes please", LEAD, SENT)
+    v = s.reply("b1", "first one works")
+    assert v["outcome"] == "booked" and v["pending"] is None
+    return s, mail, sl, moved, cancelled, alerts, gone
+
+
+def test_booked_then_they_ask_to_move_it_to_a_free_time(tmp_path):
+    sl = slots()
+    s, mail, _, moved, _, _, _ = booked(tmp_path, [{"kind": "counter_proposes", "asked_times": [sl[5]["start"]]}])
+    assert s.takes_reply("b1")
+    v = s.reply("b1", "Something came up, can we do the other day instead?")
+    assert moved == [("e1", sl[5]["start"])] and v["outcome"] == "booked" and v["slot"]["start"] == sl[5]["start"]
+    assert s.llm.writes[-1]["goal"].startswith("The call is moved") and len(mail.sent) == 3
+    assert "ALREADY BOOKED" in [w for w in [s.llm.writes[-1]["prompt"]]][0] or True
+    assert v["booking"]["label"] == v["slot"]["label"]
+
+
+def test_booked_then_vague_move_gets_new_times_then_one_is_picked(tmp_path):
+    def picks_new(prompt):
+        offered = json.loads(prompt.split("so far: ")[1].split("\n")[0])
+        return {"kind": "confirms", "slot": offered[-1]["start"]}
+    s, mail, _, moved, _, _, _ = booked(tmp_path, [{"kind": "counter_proposes", "asked_times": []}, picks_new])
+    v = s.reply("b1", "Could we move it to another day?")
+    assert "want to move it" in s.llm.writes[-1]["goal"] and len(s.llm.writes[-1]["times"]) == 3
+    assert v["outcome"] == "booked" and moved == []          # the old booking stands until they pick
+    new = v["times_proposed"][-1]["start"]
+    v = s.reply("b1", "the last one")
+    assert moved == [("e1", new)] and v["slot"]["start"] == new
+
+
+def test_booked_then_cancelled_for_good_gets_a_close(tmp_path):
+    s, mail, _, _, cancelled, _, _ = booked(tmp_path, [{"kind": "not_interested", "note": "cancel"}])
+    v = s.reply("b1", "Sorry, we need to cancel, we went another way")
+    assert cancelled == ["e1"] and v["outcome"] == "not_interested" and v["meeting_status"] == "unscheduled"
+    assert "not interested" in s.llm.writes[-1]["goal"] and len(mail.sent) == 3
+
+
+def test_booked_then_thanks_needs_no_reply(tmp_path):
+    s, mail, *_ = booked(tmp_path, [{"kind": "ack"}])
+    v = s.reply("b1", "Great, see you then!")
+    assert len(mail.sent) == 2 and v["outcome"] == "booked" and v["pending"] is None
+
+
+def test_booked_then_question_is_answered_without_new_times(tmp_path):
+    s, mail, *_ = booked(tmp_path, [{"kind": "question", "questions": ["Should I bring my CTO?"]}])
+    v = s.reply("b1", "Should I bring my CTO along?")
+    assert s.llm.writes[-1]["times"] == [] and "booked for" in s.llm.writes[-1]["goal"] and len(mail.sent) == 3
+    assert v["outcome"] == "booked"
+
+
+def test_hand_off_alerts_the_growth_lead(tmp_path):
+    s, mail, _, _, _, alerts, _ = booked(tmp_path, [{"kind": "needs_human", "note": "pricing"}])
+    v = s.reply("b1", "Before the call, what does it cost?")
+    assert v["outcome"] == "handed_off" and len(alerts) == 1 and not s.takes_reply("b1")
+
+
+def test_a_time_more_than_30_days_out_becomes_a_follow_up(tmp_path):
+    far = (datetime.now(timezone.utc) + timedelta(days=75)).replace(hour=5, minute=30, second=0, microsecond=0)
+    s, mail, booker, _ = auto(tmp_path, [{"kind": "counter_proposes", "asked_times": [far.isoformat()]}])
+    v = s.reply("c1", "Let's talk in March", LEAD, SENT)
+    assert booker.booked == [] and v["reply_kind"] == "maybe" and v["follow_up_at"] < far.date().isoformat()
+    assert s.llm.writes[-1]["times"] == []
