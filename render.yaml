@@ -12,6 +12,8 @@ services:
     envVars:
       - key: LEADS_DASHBOARD_PASSWORD   # login for the dashboard (user: growth)
         sync: false
+      - key: ANTHROPIC_API_KEY          # the Claude API key (used when LEADS_LLM_PROVIDER is anthropic)
+        sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: HUNTER_API_KEY
@@ -39,11 +41,11 @@ services:
       - key: LEADS_AUTOPILOT            # 1: the agent sends replies and books by itself; 0: asks you first
         value: "1"
       - key: LEADS_LLM_PROVIDER
-        value: openrouter
+        value: anthropic
       - key: LEADS_MODEL_FAST
-        value: deepseek/deepseek-v4.1-flash-1214
+        value: claude-haiku-5-5
       - key: LEADS_MODEL_SMART
-        value: deepseek/deepseek-v4.1-flash-1214
+        value: claude-haiku-5-5
       - key: LEADS_NEWS_WINDOW_DAYS
         value: "120"
       - key: LEADS_MAX_COMPANIES        # 120 days of four feeds gave 64 Series A-C B2B companies
