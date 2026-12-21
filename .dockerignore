@@ -1,0 +1,6 @@
+# Real people's names and emails: never bake them into an image.
+data/
+.git/
+.env
+**/__pycache__/
+.pytest_cache/

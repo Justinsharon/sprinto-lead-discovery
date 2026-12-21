@@ -1,0 +1,26 @@
+# Render Blueprint: New > Blueprint > pick this repo > Apply. Render asks for the three secrets below.
+services:
+  - type: web
+    name: sprinto-leads
+    runtime: docker
+    plan: starter            # a persistent disk needs a paid instance
+    healthCheckPath: /healthz
+    disk:
+      name: leads-data       # real leads, drafts and review history live here, never in the repo
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: LEADS_DASHBOARD_PASSWORD   # login for the dashboard (user: growth)
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: HUNTER_API_KEY
+        sync: false
+      - key: LEADS_LLM_PROVIDER
+        value: openrouter
+      - key: LEADS_MODEL_FAST
+        value: deepseek/deepseek-v4.1-flash-1214
+      - key: LEADS_MODEL_SMART
+        value: deepseek/deepseek-v4.1-flash-1214
+      - key: LEADS_NEWS_WINDOW_DAYS
+        value: "120"

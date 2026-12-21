@@ -52,6 +52,24 @@ With no `data/leads.json`, the dashboard shows a read-only **demo**: fictional c
 domains. The page reader, the drafter and four of the Growth Lead's edits are scripted there; the
 scoring, review gate, disagreement score and learning store are the real code.
 
+## Deploy (Render)
+
+The repo ships a `Dockerfile` and a Render Blueprint (`render.yaml`): one web service with a 1 GB
+persistent disk at `/data`. Real leads, drafts and review history live only on that disk; `data/` is
+gitignored and `.dockerignore`d, so they never reach the repo or an image.
+
+1. In Render: **New → Blueprint**, pick this repo, **Apply**.
+2. Enter the three secrets it asks for: `LEADS_DASHBOARD_PASSWORD`, `OPENROUTER_API_KEY`, `HUNTER_API_KEY`.
+3. Open the service URL and log in as `growth` with that password.
+
+On a fresh disk the dashboard starts at once (showing the demo) and runs the pipeline in the background;
+the real leads appear when the run finishes (`/data/first_run.log` has its output). To run again, open
+the service's **Shell** and run `python -m sprinto_leads run`; the dashboard reloads on its own.
+
+The login is HTTP Basic auth over Render's HTTPS. `serve` refuses to listen on anything but localhost
+unless `LEADS_DASHBOARD_PASSWORD` is set (user name: `LEADS_DASHBOARD_USER`, default `growth`).
+`/healthz` is the only path open without the login. Nothing is ever sent: drafts wait for review.
+
 ## How a company gets onto the list
 
 1. **Rubric 1, from the news.** Headlines from TechCrunch's fundraising feed and Crunchbase News are
