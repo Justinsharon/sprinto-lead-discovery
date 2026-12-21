@@ -20,6 +20,14 @@ services:
         sync: false
       - key: LEADS_FROM_EMAIL
         sync: false
+      - key: CALENDLY_TOKEN             # Sequence 2: Calendly personal access token (read-only use)
+        sync: false
+      - key: LEADS_TIMEZONE
+        value: Asia/Kolkata
+      - key: LEADS_WORK_HOURS           # used only when no Calendly token is set
+        value: "10-18"
+      - key: LEADS_SILENCE_DAYS
+        value: "3"
       - key: LEADS_LLM_PROVIDER
         value: openrouter
       - key: LEADS_MODEL_FAST

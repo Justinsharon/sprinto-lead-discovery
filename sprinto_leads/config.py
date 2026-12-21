@@ -86,3 +86,15 @@ LESSONS_IN_PROMPT = 6       # top lessons applied to each new draft
 EXAMPLES_IN_PROMPT = 2      # before/after examples applied to each new draft
 MAX_LESSONS = 15            # memory cap; weakest lessons fall off
 PERSONAL_FACTS_TARGET = 3   # a draft that uses 3+ verified facts about the company scores 100
+
+# --- Sequence 2: schedule the call -------------------------------------------------
+TIMEZONE = os.environ.get("LEADS_TIMEZONE", "Asia/Kolkata")
+WORK_HOURS = os.environ.get("LEADS_WORK_HOURS", "10-18")          # local hours, start-end
+MEETING_MINUTES = int(os.environ.get("LEADS_MEETING_MINUTES", "30"))
+SILENCE_DAYS = int(os.environ.get("LEADS_SILENCE_DAYS", "3"))      # working days without a reply -> hand off
+MAX_ROUNDS = 3                 # counter-proposals / maybes before a human takes over
+SLOTS_TO_PROPOSE = 3
+CALENDAR_RETRIES = 3           # check_calendar: transient failure -> retry 3 times, then escalate
+CALENDLY_URL = "https://api.calendly.com"
+CALENDLY_TOKEN = os.environ.get("CALENDLY_TOKEN", "").strip()      # personal access token; unset = working hours
+CALENDLY_EVENT_TYPE = os.environ.get("CALENDLY_EVENT_TYPE", "").strip()   # event type URI; unset = first active

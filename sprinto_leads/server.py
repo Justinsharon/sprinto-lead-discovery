@@ -11,7 +11,7 @@ import urllib.parse
 from pathlib import Path
 
 from .llm import LLM
-from .review import Reviewer
+from .review import REPLY_STATUS, Reviewer
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,6 +49,21 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     llm = llm or LLM()
     live, lock = data_dir / "leads.json", threading.Lock()
     cur = {}
+    sched = {}
+
+    def scheduler():
+        """Sequence 2, created on first use so a server without the LangGraph extras still serves the review queue."""
+        if "s" not in sched:
+            from .sequence2 import Scheduler
+            sched["s"] = Scheduler(data_dir, llm)
+        return sched["s"]
+
+    def s2_config():
+        from . import config
+        from .calendly import Calendly
+        return {"calendly": Calendly().configured, "timezone": config.TIMEZONE, "work_hours": config.WORK_HOURS,
+                "meeting_minutes": config.MEETING_MINUTES, "silence_days": config.SILENCE_DAYS,
+                "max_rounds": config.MAX_ROUNDS}
 
     def current():
         """(run, reviewer), reloaded when a new pipeline run rewrites leads.json, so a run started on
@@ -97,7 +112,9 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 return
             if self.path.startswith("/api/state"):
                 run, reviewer = current()
-                return self._json(200, {"run": run, "sender": sender, **reviewer.state()})
+                s2 = {} if reviewer.read_only else scheduler().state()
+                return self._json(200, {"run": run, "sender": sender, **reviewer.state(), "s2": s2,
+                                        "s2_config": s2_config(), "crm": [] if reviewer.read_only else scheduler().crm()})
             if self.path in ("/", ""):
                 self.send_response(302)
                 self.send_header("Location", "/dashboard/")
@@ -130,6 +147,25 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if self.path == "/api/reply":
                     reviewer.set_reply(body.get("lead_id", ""), body.get("reply_status") or "")
                     return self._json(200, {"ok": True})
+                if self.path.startswith("/api/s2/"):
+                    if reviewer.read_only:
+                        raise PermissionError("demo data is read-only")
+                    lid, s = body.get("lead_id", ""), scheduler()
+                    if self.path == "/api/s2/reply":
+                        d = reviewer.book.data.get(lid) or {}
+                        sent = None
+                        if d.get("status") == "sent":
+                            sent = {"to": (d.get("sent") or {}).get("to"), "subject": (d.get("final") or {}).get("subject")}
+                        v = s.reply(lid, body.get("text") or "", reviewer.lead(lid), sent)
+                        if v.get("reply_status") in REPLY_STATUS and d.get("status") == "sent":
+                            reviewer.set_reply(lid, v["reply_status"])   # keep Sequence 1's field in step
+                    elif self.path == "/api/s2/approve_send":
+                        v = s.resume(lid, "approve_send", {k: body[k] for k in ("subject", "body", "cancel") if k in body})
+                    elif self.path == "/api/s2/booking":
+                        v = s.resume(lid, "approve_booking", {"taken": bool(body.get("taken"))})
+                    else:
+                        return self._json(404, {"error": "unknown endpoint"})
+                    return self._json(200, {"thread": v})
                 if self.path == "/api/redraft":
                     reviewer.redraft(body.get("lead_id", ""))
                     return self._json(202, {"queued": True})

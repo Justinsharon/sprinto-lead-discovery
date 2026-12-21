@@ -98,6 +98,25 @@ on each draft; the To address can be edited before approving, and the edit is ke
 7. **Draft.** Claude writes the first email from the verified facts only, under fixed rules (open with a
    specific fact, compliance consequence before the pitch, Sprinto in one sentence, a short ask).
 
+## Sequence 2: schedule the call
+
+Once an email is marked sent, the lead's drawer shows **Schedule the call**. Paste the prospect's reply and a
+LangGraph agent (`sprinto_leads/sequence2.py`) takes it from there:
+
+- **Interested / maybe / a new time asked for:** it checks free times (your Calendly when `CALENDLY_TOKEN` is
+  set, otherwise `LEADS_WORK_HOURS` in `LEADS_TIMEZONE`), drafts a reply with 2–3 times on different days, and
+  stops for you. You edit it, send it from Gmail, and press **Mark as sent**.
+- **They pick a time:** it re-checks that the time is still free, then gives you a **Book on Calendly** link for
+  that exact slot, prefilled with their name and email. You book it and press **Mark as booked**; the CRM
+  (`data/crm.json`) is updated.
+- **Not interested:** logged and closed. **Unclear, silent for `LEADS_SILENCE_DAYS` working days, or 3 rounds
+  without a time:** handed back to you with the reason.
+
+The agent carries six fields per lead (`reply_status`, `calendar_checked`, `times_proposed`, `reply_round`,
+`meeting_status`, `crm_logged`), shown in the drawer and saved in `data/sequence2.sqlite`, so a restart resumes
+each conversation. A slot is never offered twice. Calendar timeouts are retried 3 times, then escalated; a
+refused Calendly token escalates at once. It never sends email or books on its own.
+
 ## The review gate and the feedback loop
 
 Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.

@@ -16,7 +16,7 @@ from .feedback import LOCK, Store, disagreement, series
 EMAIL_RE = re.compile(r"[^@\s<>,;\"]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}")
 
 REVIEWABLE = ("qualify", "review")
-REPLY_STATUS = ("no_reply", "interested", "not_interested")   # Sequence 1's one state field
+REPLY_STATUS = ("no_reply", "interested", "maybe", "not_interested")   # Sequence 1's one state field
 
 
 class DraftBook:

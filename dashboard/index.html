@@ -205,7 +205,9 @@ const VERDICT = {
   unresolved: ["Needs a human", "--serious", "--text-secondary"],
 };
 const STATUS = { pending: ["Ready to review", "warn"], approved: ["Approved as-is", "good"], edited: ["Edited & approved", "good"], rejected: ["Rejected", "bad"], sent: ["Sent", "good"] };
-const REPLY = { no_reply: "No reply yet", interested: "Interested", not_interested: "Not interested" };
+const REPLY = { no_reply: "No reply yet", interested: "Interested", maybe: "Maybe", not_interested: "Not interested" };
+const MEETING = { unscheduled: "Unscheduled", pending_confirmation: "Times proposed", confirmed: "Confirmed" };
+const OUTCOME = { booked: ["Meeting booked", "good"], not_interested: ["Not interested", "bad"], handed_off: ["Handed to you", "warn"] };
 const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
 let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null, REEDIT = null, OPENED = null;
 const $ = (s) => document.querySelector(s);
@@ -406,9 +408,7 @@ function draftHtml(l) {
         <button data-copy-draft>Copy email</button></div>
         ${ok && OPENED === l.domain ? `<div class="note">Did you send it from your mail app? <button class="btn-primary" id="marksent">Mark as sent</button></div>` : ""}
         ${ok && OPENED !== l.domain ? `<div class="note">Send opens your own mail app with everything filled in; you press send there. This dashboard never sends email itself.</div>` : ""}
-        ${sent ? `<div class="actions"><label class="field" for="reply" style="margin:0">Reply</label>
-          <select id="reply">${Object.entries(REPLY).map(([k, t]) => `<option value="${k}" ${d.reply_status === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <span class="sub">${d.reply_status === "interested" ? "Next: propose 2–3 times for a call." : "Update this when they write back."}</span></div>` : ""}
+        ${sent ? s2Html(l) : ""}
         ${rec?.reason ? `<div class="note">Your note: ${esc(rec.reason)}</div>` : ""}
         ${rec?.action === "edit" ? `<details style="margin-top:10px"><summary class="sub">Show the AI draft you edited</summary><div class="note" style="white-space:pre-wrap">${esc(rec.before.subject)}\n\n${esc(rec.before.body)}</div></details>` : ""}`
       : `<div class="actions"><button class="btn-primary" id="approve">Approve as-is</button><button id="save">Save my edits &amp; approve</button>
@@ -433,6 +433,36 @@ function openDetail(i, keepTab) {
   $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false");
   wireEditor(l); renderRows();
 }
+function s2Html(l) {
+  const t = S.s2?.[l.domain], c = S.s2_config || {}, p = t?.pending;
+  const yes = (b) => b ? '<span class="pill good">yes</span>' : '<span class="pill">no</span>';
+  const src = c.calendly ? "your Calendly" : `working hours ${esc(c.work_hours)} ${esc(c.timezone)} (add CALENDLY_TOKEN to use Calendly)`;
+  const paste = (label) => `<label class="field" for="s2text">${label}</label><textarea id="s2text" style="min-height:90px" placeholder="Paste the prospect's reply here"></textarea>
+    <div class="actions"><button class="btn-primary" id="s2read">Read reply</button><span class="sub">The agent decides what it means; you approve anything it sends.</span></div>`;
+  let body = "";
+  if (!t) body = paste("Their reply");
+  else if (p?.kind === "await_reply") body = `<div class="note">Waiting for their reply since ${esc(new Date(p.since).toLocaleString())}. After ${c.silence_days} working days with no reply it comes back to you.</div>` + paste("Their new reply");
+  else if (p?.kind === "approve_send") body = `<div class="note">Free times from ${src}. Edit if you like, send it from your mail, then mark it sent.</div>
+    <label class="field" for="s2subj">Subject</label><input id="s2subj" value="${esc(p.draft.subject)}">
+    <label class="field" for="s2body">Body</label><textarea id="s2body" style="min-height:170px">${esc(p.draft.body)}</textarea>
+    <div class="actions"><button class="btn-primary" id="s2gmail">Send in Gmail</button><button id="s2mailto">Open in mail app</button>
+      <button id="s2sent">Mark as sent</button><button class="btn-danger" id="s2cancel">I'll handle it</button></div>`;
+  else if (p?.kind === "approve_booking") body = `<div class="note">They picked <b>${esc(p.slot.label)}</b>. Book it, then confirm here.</div>
+    <div class="actions"><a class="btn-primary" style="text-decoration:none;padding:6px 12px;border-radius:8px" href="${esc(p.link)}" target="_blank" rel="noopener">Book on ${esc(p.via)}</a>
+      <button id="s2booked">Mark as booked</button><button id="s2taken">That time was taken</button></div>`;
+  else if (t.outcome) { const [txt, cls] = OUTCOME[t.outcome] || [t.outcome, ""];
+    body = `<div class="actions"><span class="pill ${cls}">${txt}</span>${t.slot?.label ? `<b>${esc(t.slot.label)}</b>` : ""}</div>
+      ${t.handoff_reason ? `<div class="note">Why: ${esc(t.handoff_reason)}</div>` : ""}`; }
+  const grid = t ? `<div class="kv" style="margin-top:8px">
+      <div>reply_status</div><div>${esc(REPLY[t.reply_status] || t.reply_status)}${t.reply_note ? ` <span class="sub">· ${esc(t.reply_note)}</span>` : ""}</div>
+      <div>calendar_checked</div><div>${yes(t.calendar_checked)}</div>
+      <div>times_proposed</div><div>${(t.times_proposed || []).length ? t.times_proposed.map((x) => esc(x.label)).join("<br>") : '<span class="faint">none yet</span>'}</div>
+      <div>reply_round</div><div>${t.reply_round ?? 0} of ${c.max_rounds}</div>
+      <div>meeting_status</div><div>${esc(MEETING[t.meeting_status] || t.meeting_status)}</div>
+      <div>crm_logged</div><div>${yes(t.crm_logged)}</div></div>` : "";
+  const log = t?.log?.length ? `<details style="margin-top:10px"><summary class="sub">What the agent did (${t.log.length})</summary><div class="note">${t.log.map((e) => `<div>${esc(new Date(e.at).toLocaleString())} · ${esc(e.msg)}</div>`).join("")}</div></details>` : "";
+  return `<h3>Schedule the call</h3>${body}${grid}${log}`;
+}
 function mailParts(l) {
   const to = ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
   return {to, su, body};
@@ -450,9 +480,20 @@ function wireEditor(l) {
   if ($("#marksent")) $("#marksent").onclick = async () => {
     try { await api("/api/sent", {lead_id: l.domain, to: mailParts(l).to}); OPENED = null; await refresh(); openDetail(SEL, true); } catch (e) { alert(e.message); }
   };
-  if ($("#reply")) $("#reply").onchange = async (e) => {
-    try { await api("/api/reply", {lead_id: l.domain, reply_status: e.target.value}); await refresh(); openDetail(SEL, true); } catch (err) { alert(err.message); }
+  const s2 = async (path, body, btn) => {
+    if (btn) { btn.disabled = true; btn.textContent = "Working…"; }
+    try { await api(path, {lead_id: l.domain, ...body}); DIRTY = false; await refresh(); openDetail(SEL, true); }
+    catch (e) { alert(e.message); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } }
   };
+  if ($("#s2text")) $("#s2text").oninput = () => { DIRTY = true; };
+  if ($("#s2read")) $("#s2read").onclick = (e) => s2("/api/s2/reply", {text: $("#s2text").value}, e.target);
+  const s2mail = (url) => { const t = S.s2[l.domain]; window.open(url(t.contact_email, $("#s2subj").value, $("#s2body").value), "_blank", "noopener"); };
+  if ($("#s2gmail")) $("#s2gmail").onclick = () => s2mail((to, su, b) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
+  if ($("#s2mailto")) $("#s2mailto").onclick = () => s2mail((to, su, b) => "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
+  if ($("#s2sent")) $("#s2sent").onclick = (e) => s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value}, e.target);
+  if ($("#s2cancel")) $("#s2cancel").onclick = (e) => confirm("Hand this lead back to yourself? The agent stops here.") && s2("/api/s2/approve_send", {cancel: true}, e.target);
+  if ($("#s2booked")) $("#s2booked").onclick = (e) => s2("/api/s2/booking", {}, e.target);
+  if ($("#s2taken")) $("#s2taken").onclick = (e) => s2("/api/s2/booking", {taken: true}, e.target);
   if (!$("#approve")) return;
   if ($("#canceledit")) $("#canceledit").onclick = () => { if (DIRTY && !confirm("Discard your unsaved edits?")) return; DIRTY = false; REEDIT = null; openDetail(SEL, true); };
   const upd = () => { DIRTY = true; $("#meter").textContent = `You've changed ${changedPct(last.subject + " \n " + last.body, $("#subj").value + " \n " + $("#body").value)}%`; };

@@ -157,6 +157,6 @@ def test_edit_again_then_send_and_reply(tmp_path):
     with pytest.raises(ValueError):
         r.review(lid, "approve")                      # sent is final
     with pytest.raises(ValueError):
-        r.set_reply(lid, "maybe")
+        r.set_reply(lid, "bogus")
     r.set_reply(lid, "interested")
     assert json.loads((tmp_path / "drafts.json").read_text())[lid]["reply_status"] == "interested"
