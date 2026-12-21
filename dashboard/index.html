@@ -136,6 +136,21 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .note { font-size: 12.5px; color: var(--text-secondary); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
 .pill.good { color: var(--good-text); } .pill.warn { color: var(--warning-text); } .pill.bad { color: var(--critical-text); }
 @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { header { flex-wrap: wrap; padding: 12px 16px; gap: 8px 12px; } header .spacer { display: none; } main { padding: 16px 16px 48px; }
+  .tiles { grid-template-columns: repeat(2, 1fr); } .funnel { grid-template-columns: 110px 1fr; } }
+.funnel { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: 7px 12px; align-items: center; font-size: 13px; }
+.funnel .lab { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.funnel .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.funnel .fb { height: 18px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+.funnel .fb.zero { background: var(--track); }
+.funnel .n { font-weight: 650; font-variant-numeric: tabular-nums; }
+.funnel .cv { color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.funnel .sep { grid-column: 1 / -1; border-top: 1px dashed var(--border); margin: 2px 0; }
+.top { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px; }
+.top b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.targets td, .targets th { padding: 8px 10px; font-size: 13px; } .targets th { background: var(--surface-2); }
+.targets td.num { white-space: nowrap; } .targets .why { color: var(--text-faint); font-size: 12px; margin-top: 2px; }
+.cal { font-size: 12.5px; color: var(--text-secondary); margin-top: 10px; }
 </style>
 </head>
 <body class="viz-root">
@@ -150,6 +165,19 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 <main>
   <div id="banner"></div>
   <section class="tiles" id="tiles" aria-label="Run summary"></section>
+
+  <section class="grid2" aria-label="Pipeline funnel and targets">
+    <div class="panel">
+      <h2>Where the leads are</h2>
+      <div class="hint">Every step from funding news to a booked meeting. Grey % is the share kept from the step before.</div>
+      <div id="funnel"></div>
+    </div>
+    <div class="panel">
+      <h2>Against the Sequence 2 targets</h2>
+      <div class="hint">The success metrics from the spec, worked out from the scheduling threads and the CRM.</div>
+      <div id="targets"></div>
+    </div>
+  </section>
 
   <section class="grid2" aria-label="Learning from your edits">
     <div class="panel chart">
@@ -299,6 +327,45 @@ function renderTiles() {
   ].map(([k, val, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${s}</div></div>`).join("");
 }
 
+/* ---- funnel and targets ---- */
+const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "";
+function renderFunnel() {
+  const m = S.metrics;
+  if (!m) { $("#funnel").innerHTML = $("#targets").innerHTML = '<div class="empty">No metrics yet.</div>'; return; }
+  const F = Object.fromEntries(m.funnel.map((r) => [r.key, r]));
+  const fmt = (n) => n == null ? "—" : Number(n).toLocaleString();
+  // the two discovery steps are 10–20× bigger than the rest: show them as a line, so the bars stay readable
+  const top = `<div class="top"><b>${fmt(F.headlines.n)}</b> funding headlines read → <b>${fmt(F.rubric1.n)}</b> passed Rubric 1 (Series A–C, B2B)</div>`;
+  const steps = m.funnel.filter((r) => !["headlines", "rubric1"].includes(r.key));
+  const max = Math.max(1, steps[0].n || 0);
+  let prev = null;
+  const rows = steps.map((r) => {
+    const sep = r.key === "sent" ? '<div class="sep" aria-hidden="true"></div>' : "";
+    const w = r.n ? Math.max(1, 100 * r.n / max) : 0;
+    const cv = prev != null && prev > 0 ? pct(r.n, prev) : "";
+    prev = r.n;
+    return `${sep}<div class="lab" title="${esc(r.label)}">${esc(r.label)}</div><div class="row" data-tip="${esc(r.label)}: ${fmt(r.n)}${cv ? " · " + cv + " of the step before" : ""}">
+      <span class="fb ${r.n ? "" : "zero"}" style="width:${w ? w + "%" : "2px"}"></span><span class="n">${fmt(r.n)}</span><span class="cv">${cv}</span></div>`;
+  }).join("");
+  const s1 = m.sequence1;
+  const foot = `<div class="cal">Your reviews: ${s1.approved_as_is} approved as-is · ${s1.edited} edited · ${s1.rejected} rejected · ${s1.pending} waiting.
+    ${s1.reply_rate != null ? `Reply rate ${s1.reply_rate}% · positive ${s1.positive_rate}%.` : "Reply rate shows once you send."}</div>`;
+  $("#funnel").innerHTML = top + `<div class="funnel">${rows}</div>` + foot;
+
+  const val = (t) => t.value == null ? "—" : t.unit === "count" ? t.value : t.unit.startsWith("hours") ? `${t.value} h` : `${t.value}%`;
+  const pill = (t) => t.status === "met" ? '<span class="pill good">met</span>' : t.status === "missed" ? '<span class="pill bad">missed</span>' : '<span class="pill">no data yet</span>';
+  const trs = m.targets.map((t) => `<tr><td>${esc(t.name)}<div class="why">${t.kind}${t.n ? ` · from ${t.n}` : ""}${t.note ? " · " + esc(t.note) : ""}</div></td>
+    <td class="num">${val(t)}</td><td class="num faint">${esc(t.target)}</td><td>${pill(t)}</td></tr>`).join("");
+  const c = S.s2_config || {}, cs = c.calendly_status || {};
+  const cal = !c.calendly ? "Calendly: off. Proposed times are working-hour guesses."
+    : cs.ok ? `Calendly: connected (${esc(cs.detail)}). Proposed times are your real free slots.`
+    : `Calendly: token set, but Calendly isn't answering: ${esc(cs.detail || "unknown")}.`;
+  const o = m.outcomes;
+  $("#targets").innerHTML = `<div class="card"><table class="targets"><thead><tr><th>Metric</th><th>Now</th><th>Target</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>
+    <div class="cal">Threads: ${m.open_threads} open · ${o.booked} booked · ${o.not_interested} not interested · ${o.handed_off} handed to you.</div>
+    <div class="cal">${cs.ok || !c.calendly ? "" : "⚠ "}${cal}</div>`;
+}
+
 /* ---- charts (plain SVG, one axis each) ---- */
 function lineChart(pts) {
   const W = 640, H = 230, L = 34, R = 110, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
@@ -436,7 +503,8 @@ function openDetail(i, keepTab) {
 function s2Html(l) {
   const t = S.s2?.[l.domain], c = S.s2_config || {}, p = t?.pending;
   const yes = (b) => b ? '<span class="pill good">yes</span>' : '<span class="pill">no</span>';
-  const src = c.calendly ? "your Calendly" : `working hours ${esc(c.work_hours)} ${esc(c.timezone)} (add CALENDLY_TOKEN to use Calendly)`;
+  const src = c.calendly && c.calendly_status?.ok === false ? `working hours (Calendly isn't answering: ${esc(c.calendly_status.detail)})`
+    : c.calendly ? "your Calendly" : `working hours ${esc(c.work_hours)} ${esc(c.timezone)} (add CALENDLY_TOKEN to use Calendly)`;
   const paste = (label) => `<label class="field" for="s2text">${label}</label><textarea id="s2text" style="min-height:90px" placeholder="Paste the prospect's reply here"></textarea>
     <div class="actions"><button class="btn-primary" id="s2read">Read reply</button><span class="sub">The agent decides what it means; you approve anything it sends.</span></div>`;
   let body = "";
@@ -523,7 +591,7 @@ function render() {
   $("#legend").innerHTML = SIGNALS.map(([, label, c]) => `<span><i style="background:${v(c)}"></i>${label}</span>`).join("") + `<span><i style="background:var(--track)"></i>not earned</span><span class="faint">ticks at 40 and 70</span>`;
   const w = S.worker || {};
   $("#worker").textContent = S.read_only ? "read-only demo" : w.busy ? "learning & redrafting…" : (w.last_error ? "⚠ " + w.last_error : w.last_event || "");
-  renderTiles(); renderLearning(); renderRows();
+  renderTiles(); renderFunnel(); renderLearning(); renderRows();
   if (SEL !== null && !DIRTY) openDetail(SEL, true);
 }
 async function refresh() {

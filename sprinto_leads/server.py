@@ -7,10 +7,13 @@ import json
 import os
 import posixpath
 import threading
+import time
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .llm import LLM
+from .metrics import compute
 from .review import REPLY_STATUS, Reviewer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,12 +61,29 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             sched["s"] = Scheduler(data_dir, llm)
         return sched["s"]
 
+    cal_check = {}
+
+    def calendly_status() -> dict:
+        """Does the token actually work? Asked of Calendly at most every 10 minutes, never per poll."""
+        from .calendly import Calendly
+        c = Calendly()
+        if not c.configured:
+            return {"ok": False, "detail": "no token set"}
+        if time.monotonic() - cal_check.get("at", -1e9) > 600:
+            try:
+                et = c.event_type()
+                cal_check["status"] = {"ok": True, "detail": et.get("name") or "event type found"}
+            except Exception as e:
+                cal_check["status"] = {"ok": False, "detail": str(e)[:160]}
+            cal_check["at"] = time.monotonic()
+        return cal_check["status"]
+
     def s2_config():
         from . import config
         from .calendly import Calendly
-        return {"calendly": Calendly().configured, "timezone": config.TIMEZONE, "work_hours": config.WORK_HOURS,
-                "meeting_minutes": config.MEETING_MINUTES, "silence_days": config.SILENCE_DAYS,
-                "max_rounds": config.MAX_ROUNDS}
+        return {"calendly": Calendly().configured, "calendly_status": calendly_status(), "timezone": config.TIMEZONE,
+                "work_hours": config.WORK_HOURS, "meeting_minutes": config.MEETING_MINUTES,
+                "silence_days": config.SILENCE_DAYS, "max_rounds": config.MAX_ROUNDS}
 
     def current():
         """(run, reviewer), reloaded when a new pipeline run rewrites leads.json, so a run started on
@@ -113,8 +133,10 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             if self.path.startswith("/api/state"):
                 run, reviewer = current()
                 s2 = {} if reviewer.read_only else scheduler().state()
-                return self._json(200, {"run": run, "sender": sender, **reviewer.state(), "s2": s2,
-                                        "s2_config": s2_config(), "crm": [] if reviewer.read_only else scheduler().crm()})
+                crm = [] if reviewer.read_only else scheduler().crm()
+                rs = reviewer.state()
+                return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
+                                        "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path in ("/", ""):
                 self.send_response(302)
                 self.send_header("Location", "/dashboard/")
