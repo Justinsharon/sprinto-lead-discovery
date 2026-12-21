@@ -108,12 +108,13 @@ string (Render has no IPv6, which Supabase's direct string needs) or Neon's stri
 
 ## Sequence 2: schedule the call
 
-Once an email is marked sent, the lead's drawer shows **Schedule the call**. Paste the prospect's reply and a
-LangGraph agent (`sprinto_leads/sequence2.py`) takes it from there:
+Once an email is marked sent, the lead's drawer shows **Schedule the call**. Their reply comes in from Gmail by
+itself (see below), or you paste it in, and a LangGraph agent (`sprinto_leads/sequence2.py`) takes it from there:
 
 - **Interested / maybe / a new time asked for:** it checks free times (your Calendly when `CALENDLY_TOKEN` is
   set, otherwise `LEADS_WORK_HOURS` in `LEADS_TIMEZONE`), drafts a reply with 2–3 times on different days, and
-  stops for you. You edit it, send it from Gmail, and press **Mark as sent**.
+  stops for you. You edit it and press **Send in the thread** (Gmail connected), or send it from your own
+  mail and press **Mark as sent**.
 - **They pick a time:** it re-checks that the time is still free, then gives you a **Book on Calendly** link for
   that exact slot, prefilled with their name and email. You book it and press **Mark as booked**; the CRM
   (`data/crm.json`) is updated.
@@ -125,12 +126,43 @@ The agent carries six fields per lead (`reply_status`, `calendar_checked`, `time
 each conversation. A slot is never offered twice. Calendar timeouts are retried 3 times, then escalated; a
 refused Calendly token escalates at once. It never sends email or books on its own.
 
+## Send from Gmail and get replies in by themselves
+
+With a Google OAuth client set on the host, the header shows **Connect Gmail**. Sign in once with Google
+and allow *send* and *read*. Then:
+
+- An approved draft gets **Send from Gmail**. One click (and a confirm) sends it from your address; nothing
+  is ever sent without that click, and only the approved text goes out.
+- Every few minutes (`LEADS_GMAIL_POLL_SECONDS`, default 300) the server reads the threads of emails sent this
+  way. A new message from the prospect shows under **Replies in the Gmail thread** and goes straight to the
+  scheduling agent, so there's nothing to paste. Bounces are flagged instead. **Check replies** looks now.
+- The agent's proposed times get **Send in the thread**: same Gmail thread, as a reply to their message.
+
+The refresh token is saved in `data/gmail.json` (owner-only file on the host's private disk), never in the
+repo or the API. **Disconnect** revokes it. Without Gmail connected, everything works as before.
+
+**Set it up (once, about 10 minutes):**
+
+1. In [Google Cloud console](https://console.cloud.google.com/) create a project, then *APIs & Services →
+   Library →* enable **Gmail API**.
+2. *OAuth consent screen:* External, app name, your email; add the scopes `gmail.send` and `gmail.readonly`;
+   add your own Gmail address under **Test users**.
+3. *Credentials → Create credentials → OAuth client ID → Web application.* Authorized redirect URI:
+   `https://<your-app>.onrender.com/oauth/google/callback`.
+4. In Render, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from that client. (Render's own
+   `RENDER_EXTERNAL_URL` is used to build the redirect URI; set `LEADS_PUBLIC_URL` to override it.)
+5. Open the dashboard and press **Connect Gmail**.
+
+While the consent screen is in *Testing*, Google expires the sign-in after 7 days, so press Connect Gmail
+again each week (the header says when). Publishing the app removes that limit.
+
 ## The review gate and the feedback loop
 
 Open a lead, read the draft, then **approve as-is**, **edit and approve**, or **reject with a reason**.
 A reviewed draft can be opened again with **Edit again**; saving replaces the earlier review, so it counts once.
 Once approved, **Send in Gmail** or **Open in mail app** opens your own mail with To, Subject and Body filled in;
-you press send there, then **Mark as sent**. The server itself never sends email and holds no mail credentials.
+you press send there, then **Mark as sent**. With Gmail connected, **Send from Gmail** sends it from here on
+your click instead (see above). The server never sends anything by itself.
 A sent email is final and gets a **Reply** status (no reply yet, interested, not interested): the one field
 Sequence 1 (send and wait) tracks before booking a call.
 

@@ -135,8 +135,9 @@ class Reviewer:
         self.jobs.put(("learn", rec["id"]))
         return rec
 
-    def mark_sent(self, lid: str, to: str) -> dict:
-        """Record that the reviewer sent it from their own mail app. This server never sends email."""
+    def mark_sent(self, lid: str, to: str, gmail: dict | None = None) -> dict:
+        """Record that it was sent: from the reviewer's own mail app, or by their click on Send from Gmail
+        (`gmail` then holds the thread to watch for replies)."""
         if self.read_only:
             raise PermissionError("demo data is read-only")
         to = (to or "").strip()
@@ -149,10 +150,28 @@ class Reviewer:
             found = (((self.lead(lid) or {}).get("email") or {}).get("address") or "").lower()
             if to.lower() != found:
                 d["to"] = to
-            d.update(status="sent", approved_as=d["status"], reply_status="no_reply",
-                     sent={"at": datetime.now(timezone.utc).isoformat(), "to": to})
+            sent = {"at": datetime.now(timezone.utc).isoformat(), "to": to}
+            if gmail:
+                sent.update(via="gmail", thread_id=gmail["thread_id"], message_id=gmail.get("message_id"),
+                            gmail_id=gmail["id"], subject=gmail.get("subject"))
+            d.update(status="sent", approved_as=d["status"], reply_status="no_reply", sent=sent)
             self.book.save()
             return d
+
+    def ready_to_send(self, lid: str, to: str) -> dict:
+        """The approved email, checked before anything goes out. Raises if it can't be sent."""
+        if self.read_only:
+            raise PermissionError("demo data is read-only")
+        to = (to or "").strip()
+        if not EMAIL_RE.fullmatch(to):
+            raise ValueError("a valid To address is needed")
+        with LOCK:
+            d = self.book.data.get(lid)
+            if not d or d["status"] not in ("approved", "edited"):
+                raise ValueError("approve the draft before sending it")
+            if not (d.get("final") or {}).get("body"):
+                raise ValueError("the approved email is empty")
+            return {"to": to, "subject": d["final"]["subject"], "body": d["final"]["body"]}
 
     def set_reply(self, lid: str, reply_status: str) -> dict:
         if self.read_only:

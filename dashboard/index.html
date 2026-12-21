@@ -146,6 +146,10 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .funnel .n { font-weight: 650; font-variant-numeric: tabular-nums; }
 .funnel .cv { color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .funnel .sep { grid-column: 1 / -1; border-top: 1px dashed var(--border); margin: 2px 0; }
+.gmailbox { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-secondary); }
+.gmailbox .ok { color: var(--good-text); }
+.inbox { margin: 8px 0; } .inbox .msg { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
+.inbox .msg .hd { color: var(--text-secondary); font-size: 12px; margin-bottom: 4px; } .inbox .msg .tx { white-space: pre-wrap; }
 .top { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px; }
 .top b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .targets td, .targets th { padding: 8px 10px; font-size: 13px; } .targets th { background: var(--surface-2); }
@@ -159,6 +163,7 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
   <span class="meta" id="meta">Loading…</span>
   <span class="spacer"></span>
   <span class="meta" id="worker"></span>
+  <span id="gmailbox" class="gmailbox"></span>
   <button id="csv" title="Export the shortlist with POC and email">Export CSV</button>
   <button id="theme" aria-label="Toggle dark mode">Light / Dark</button>
 </header>
@@ -237,6 +242,7 @@ const REPLY = { no_reply: "No reply yet", interested: "Interested", maybe: "Mayb
 const MEETING = { unscheduled: "Unscheduled", pending_confirmation: "Times proposed", confirmed: "Confirmed" };
 const OUTCOME = { booked: ["Meeting booked", "good"], not_interested: ["Not interested", "bad"], handed_off: ["Handed to you", "warn"] };
 const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
+let SLOW = null;
 let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null, REEDIT = null, OPENED = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -441,6 +447,33 @@ function evidenceHtml(l) {
     <h3>Pages fetched</h3><div class="card"><table class="ev"><thead><tr><th>Rung</th><th>URL</th><th>Result</th><th>Cost</th></tr></thead><tbody>${pages || '<tr><td colspan="4" class="faint">none</td></tr>'}</tbody></table></div>`;
 }
 
+const GM = () => S.gmail?.connected ? S.gmail : null;
+const viaGmail = (l) => draftOf(l)?.sent?.via === "gmail";
+function renderGmail() {
+  const g = S.gmail || {}, box = $("#gmailbox");
+  if (S.read_only || !g.configured) { box.innerHTML = ""; return; }
+  box.innerHTML = g.connected
+    ? `<span class="ok" title="Replies are checked every few minutes${g.last_check ? "; last " + esc(new Date(g.last_check).toLocaleTimeString()) : ""}">✓ Gmail: ${esc(g.email)}</span>
+       <button id="gmcheck" title="Look for new replies now">Check replies</button><button id="gmoff" title="Disconnect Gmail">Disconnect</button>
+       ${g.error ? `<span style="color:var(--critical-text)" title="${esc(g.error)}">⚠ ${esc(g.error.slice(0, 60))}</span>` : ""}`
+    : `<button class="btn-primary" id="gmon" title="Sign in with Google so approved emails send from your Gmail and replies come in by themselves">Connect Gmail</button>`;
+  if ($("#gmon")) $("#gmon").onclick = () => { location.href = "/oauth/google/start"; };
+  if ($("#gmcheck")) $("#gmcheck").onclick = checkNow;
+  if ($("#gmoff")) $("#gmoff").onclick = async () => { if (!confirm("Disconnect Gmail? Sending and reply checking stop until you connect again.")) return;
+    await api("/api/gmail/disconnect", {}); await refresh(); };
+}
+async function checkNow(e) {
+  e.target.disabled = true; e.target.textContent = "Checking…";
+  try { const r = await api("/api/gmail/check", {}); await refresh(); flash(r.new_replies ? `${r.new_replies} new repl${r.new_replies > 1 ? "ies" : "y"} found` : "No new replies"); }
+  catch (err) { alert(err.message); await refresh(); }
+}
+function flash(msg) { $("#banner").innerHTML = `<div class="banner">${esc(msg)}</div>`; setTimeout(() => { $("#banner").innerHTML = ""; }, 5000); }
+function inboxHtml(l) {
+  const box = draftOf(l)?.inbox || [];
+  if (!box.length) return "";
+  return `<h3>Replies in the Gmail thread</h3><div class="inbox">${box.map((m) => `<div class="msg"><div class="hd">${esc(m.from_name || m.from)} · ${esc(new Date(m.at).toLocaleString())}
+    ${m.bounce ? ' <span class="pill bad">bounced</span>' : m.fed ? ' <span class="pill good">read by the agent</span>' : ' <span class="pill warn">waiting for the agent</span>'}</div><div class="tx">${esc(m.text || "(no text)")}</div></div>`).join("")}</div>`;
+}
 function toOf(l) { return draftOf(l)?.to || l.email?.address || ""; }
 function toNote(l, typed) {
   const found = l.email?.address || "", to = (typed ?? toOf(l)).trim();
@@ -458,8 +491,8 @@ function draftHtml(l) {
   const ok = d.status === "approved" || d.status === "edited";
   const lessons = (last.lessons_applied || []).map((id) => S.feedback.lessons.find((x) => x.id === id)).filter(Boolean);
   return `<div class="editor">
-    <span class="field">From</span><div class="addr">${S.sender?.email
-      ? `${S.sender.name ? `<b>${esc(S.sender.name)}</b>` : ""}<span class="email">&lt;${esc(S.sender.email)}&gt;</span>`
+    <span class="field">From</span><div class="addr">${GM() || S.sender?.email
+      ? `${S.sender?.name ? `<b>${esc(S.sender.name)}</b>` : ""}<span class="email">&lt;${esc(GM()?.email || S.sender.email)}&gt;</span>${GM() ? ' <span class="pill good">Gmail connected</span>' : ""}`
       : '<span class="faint">not set: add LEADS_FROM_NAME and LEADS_FROM_EMAIL in the host settings</span>'}</div>
     <label class="field" for="to">To</label><div class="addr"><b>${esc(l.contact.name)}</b>
       <input id="to" type="email" autocomplete="off" spellcheck="false" value="${esc(toOf(l))}" placeholder="name@company.com" ${done ? "readonly" : ""} aria-label="Recipient email">
@@ -467,15 +500,17 @@ function draftHtml(l) {
     <div class="sub" id="tonote">${toNote(l)}</div>
     <label class="field" for="subj">Subject</label><input id="subj" value="${esc(shown.subject)}" ${done ? "readonly" : ""}>
     <label class="field" for="body">Body</label><textarea id="body" ${done ? "readonly" : ""}>${esc(shown.body)}</textarea>
-    ${done ? `<div class="actions"><span class="pill ${STATUS[d.status][1]}">${STATUS[d.status][0]}${sent ? " " + esc(new Date(d.sent.at).toLocaleString()) : ""}</span>
+    ${done ? `<div class="actions"><span class="pill ${STATUS[d.status][1]}">${STATUS[d.status][0]}${sent ? (viaGmail(l) ? " from Gmail " : " ") + esc(new Date(d.sent.at).toLocaleString()) : ""}</span>${d.bounced ? ' <span class="pill bad">bounced: check the address</span>' : ""}
         <span class="meter">Disagreement <b>${rec?.disagreement ?? "—"}%</b></span>
-        ${ok ? `<button class="btn-primary" id="gmail" title="Opens Gmail in a new tab with To, Subject and Body filled in">Send in Gmail</button>
+        ${ok && GM() ? `<button class="btn-primary" id="gmsend" title="Sends this approved email from ${esc(GM().email)}">Send from Gmail</button>` : ""}
+        ${ok ? `<button ${GM() ? "" : 'class="btn-primary"'} id="gmail" title="Opens Gmail in a new tab with To, Subject and Body filled in">${GM() ? "Open in Gmail compose" : "Send in Gmail"}</button>
           <button id="mailto" title="Opens your default mail app with this email filled in">Open in mail app</button>` : ""}
         ${!sent ? `<button id="reedit">${d.status === "rejected" ? "Reopen & edit" : "Edit again"}</button>` : ""}
         <button data-copy-draft>Copy email</button></div>
         ${ok && OPENED === l.domain ? `<div class="note">Did you send it from your mail app? <button class="btn-primary" id="marksent">Mark as sent</button></div>` : ""}
-        ${ok && OPENED !== l.domain ? `<div class="note">Send opens your own mail app with everything filled in; you press send there. This dashboard never sends email itself.</div>` : ""}
-        ${sent ? s2Html(l) : ""}
+        ${ok && OPENED !== l.domain ? `<div class="note">${GM() ? `Send from Gmail sends it now from ${esc(GM().email)}, after you confirm, and watches the thread for their reply. Nothing is ever sent without your click.`
+          : "Send opens your own mail app with everything filled in; you press send there. Connect Gmail (top right) to send from here and get replies in automatically."}</div>` : ""}
+        ${sent ? inboxHtml(l) + s2Html(l) : ""}
         ${rec?.reason ? `<div class="note">Your note: ${esc(rec.reason)}</div>` : ""}
         ${rec?.action === "edit" ? `<details style="margin-top:10px"><summary class="sub">Show the AI draft you edited</summary><div class="note" style="white-space:pre-wrap">${esc(rec.before.subject)}\n\n${esc(rec.before.body)}</div></details>` : ""}`
       : `<div class="actions"><button class="btn-primary" id="approve">Approve as-is</button><button id="save">Save my edits &amp; approve</button>
@@ -508,12 +543,15 @@ function s2Html(l) {
   const paste = (label) => `<label class="field" for="s2text">${label}</label><textarea id="s2text" style="min-height:90px" placeholder="Paste the prospect's reply here"></textarea>
     <div class="actions"><button class="btn-primary" id="s2read">Read reply</button><span class="sub">The agent decides what it means; you approve anything it sends.</span></div>`;
   let body = "";
-  if (!t) body = paste("Their reply");
-  else if (p?.kind === "await_reply") body = `<div class="note">Waiting for their reply since ${esc(new Date(p.since).toLocaleString())}. After ${c.silence_days} working days with no reply it comes back to you.</div>` + paste("Their new reply");
-  else if (p?.kind === "approve_send") body = `<div class="note">Free times from ${src}. Edit if you like, send it from your mail, then mark it sent.</div>
+  const auto = viaGmail(l) && GM();
+  const autoNote = auto ? `<div class="note">Their replies in Gmail come in here by themselves and go straight to the agent. You can still paste one in.
+    <button id="s2check" style="margin-left:6px">Check Gmail now</button></div>` : "";
+  if (!t) body = autoNote + paste("Their reply");
+  else if (p?.kind === "await_reply") body = autoNote + `<div class="note">Waiting for their reply since ${esc(new Date(p.since).toLocaleString())}. After ${c.silence_days} working days with no reply it comes back to you.</div>` + paste("Their new reply");
+  else if (p?.kind === "approve_send") body = `<div class="note">Free times from ${src}. Edit if you like, then ${auto ? "send it in the same Gmail thread" : "send it from your mail, then mark it sent"}.</div>
     <label class="field" for="s2subj">Subject</label><input id="s2subj" value="${esc(p.draft.subject)}">
     <label class="field" for="s2body">Body</label><textarea id="s2body" style="min-height:170px">${esc(p.draft.body)}</textarea>
-    <div class="actions"><button class="btn-primary" id="s2gmail">Send in Gmail</button><button id="s2mailto">Open in mail app</button>
+    <div class="actions">${auto ? '<button class="btn-primary" id="s2gmsend">Send in the thread</button>' : ""}<button ${auto ? "" : 'class="btn-primary"'} id="s2gmail">${auto ? "Open in Gmail compose" : "Send in Gmail"}</button><button id="s2mailto">Open in mail app</button>
       <button id="s2sent">Mark as sent</button><button class="btn-danger" id="s2cancel">I'll handle it</button></div>`;
   else if (p?.kind === "approve_booking") body = `<div class="note">They picked <b>${esc(p.slot.label)}</b>. Book it, then confirm here.</div>
     <div class="actions"><a class="btn-primary" style="text-decoration:none;padding:6px 12px;border-radius:8px" href="${esc(p.link)}" target="_blank" rel="noopener">Book on ${esc(p.via)}</a>
@@ -545,6 +583,14 @@ function wireEditor(l) {
   };
   if ($("#gmail")) $("#gmail").onclick = () => opened((m) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(m.to) + "&su=" + encodeURIComponent(m.su) + "&body=" + encodeURIComponent(m.body));
   if ($("#mailto")) $("#mailto").onclick = () => opened((m) => "mailto:" + encodeURIComponent(m.to) + "?subject=" + encodeURIComponent(m.su) + "&body=" + encodeURIComponent(m.body));
+  if ($("#gmsend")) $("#gmsend").onclick = async (e) => {
+    const to = mailParts(l).to;
+    if (!to || !$("#to").checkValidity()) { alert("Add a valid To address first: press Edit again to change it."); return; }
+    if (!confirm(`Send this email to ${to} from ${GM().email} now?`)) return;
+    e.target.disabled = true; e.target.textContent = "Sending…";
+    try { await api("/api/gmail/send", {lead_id: l.domain, to}); await refresh(); openDetail(SEL, true); flash(`Sent to ${to}. Their reply will show up here.`); }
+    catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = "Send from Gmail"; await refresh(); }
+  };
   if ($("#marksent")) $("#marksent").onclick = async () => {
     try { await api("/api/sent", {lead_id: l.domain, to: mailParts(l).to}); OPENED = null; await refresh(); openDetail(SEL, true); } catch (e) { alert(e.message); }
   };
@@ -558,6 +604,9 @@ function wireEditor(l) {
   const s2mail = (url) => { const t = S.s2[l.domain]; window.open(url(t.contact_email, $("#s2subj").value, $("#s2body").value), "_blank", "noopener"); };
   if ($("#s2gmail")) $("#s2gmail").onclick = () => s2mail((to, su, b) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
   if ($("#s2mailto")) $("#s2mailto").onclick = () => s2mail((to, su, b) => "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(b));
+  if ($("#s2check")) $("#s2check").onclick = checkNow;
+  if ($("#s2gmsend")) $("#s2gmsend").onclick = (e) => confirm(`Send these times to ${S.s2[l.domain].contact_email} in the same Gmail thread now?`) &&
+    s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value, via_gmail: true}, e.target);
   if ($("#s2sent")) $("#s2sent").onclick = (e) => s2("/api/s2/approve_send", {subject: $("#s2subj").value, body: $("#s2body").value}, e.target);
   if ($("#s2cancel")) $("#s2cancel").onclick = (e) => confirm("Hand this lead back to yourself? The agent stops here.") && s2("/api/s2/approve_send", {cancel: true}, e.target);
   if ($("#s2booked")) $("#s2booked").onclick = (e) => s2("/api/s2/booking", {}, e.target);
@@ -591,14 +640,15 @@ function render() {
   $("#legend").innerHTML = SIGNALS.map(([, label, c]) => `<span><i style="background:${v(c)}"></i>${label}</span>`).join("") + `<span><i style="background:var(--track)"></i>not earned</span><span class="faint">ticks at 40 and 70</span>`;
   const w = S.worker || {};
   $("#worker").textContent = S.read_only ? "read-only demo" : w.busy ? "learning & redrafting…" : (w.last_error ? "⚠ " + w.last_error : w.last_event || "");
-  renderTiles(); renderFunnel(); renderLearning(); renderRows();
+  renderTiles(); renderFunnel(); renderLearning(); renderRows(); renderGmail();
   if (SEL !== null && !DIRTY) openDetail(SEL, true);
 }
 async function refresh() {
   try { S = await (await fetch("/api/state")).json(); }
   catch { $("#rows").innerHTML = `<tr><td colspan="6" class="empty">Start the server: <code>python -m sprinto_leads serve</code></td></tr>`; return; }
   render();
-  clearTimeout(POLL); if (S.worker?.busy || Object.values(S.drafts).some((d) => d.status === "pending" && d.versions.at(-1)?.lessons_version < S.feedback.version)) POLL = setTimeout(refresh, 2500);
+  clearTimeout(POLL); clearTimeout(SLOW); if (S.gmail?.connected) SLOW = setTimeout(() => { if (!DIRTY) refresh(); else SLOW = setTimeout(refresh, 60000); }, 60000);
+  if (S.worker?.busy || Object.values(S.drafts).some((d) => d.status === "pending" && d.versions.at(-1)?.lessons_version < S.feedback.version)) POLL = setTimeout(refresh, 2500);
 }
 
 document.addEventListener("click", (e) => {
@@ -628,7 +678,11 @@ $("#csv").onclick = () => {
 const tip = $("#tip");
 document.addEventListener("mousemove", (e) => { const t = e.target.closest("[data-tip]"); if (!t) { tip.style.display = "none"; return; }
   tip.textContent = t.dataset.tip; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 290) + "px"; tip.style.top = e.clientY + 14 + "px"; });
-refresh();
+refresh().then(() => {
+  const g = new URLSearchParams(location.search).get("gmail");
+  if (g) { flash(g === "connected" ? "Gmail connected. Approved emails can now be sent from here, and replies come in by themselves." : "Gmail: " + g);
+    history.replaceState(null, "", location.pathname); }
+});
 </script>
 </body>
 </html>

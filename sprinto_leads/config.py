@@ -102,3 +102,10 @@ CALENDLY_EVENT_TYPE = os.environ.get("CALENDLY_EVENT_TYPE", "").strip()   # even
 # --- Feedback store ---------------------------------------------------------------
 # Postgres connection string (Supabase or Neon). Unset = data/feedback.json on disk.
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
+# Gmail (send approved emails and read the replies): a Google OAuth client, set on the host only
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+PUBLIC_URL = (os.environ.get("LEADS_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+GMAIL_POLL_SECONDS = int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "300"))   # how often to look for replies
+FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()

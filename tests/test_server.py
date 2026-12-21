@@ -160,3 +160,35 @@ def test_edit_again_then_send_and_reply(tmp_path):
         r.set_reply(lid, "bogus")
     r.set_reply(lid, "interested")
     assert json.loads((tmp_path / "drafts.json").read_text())[lid]["reply_status"] == "interested"
+
+
+def test_gmail_sign_in_needs_a_state_this_server_issued(tmp_path, monkeypatch):
+    from sprinto_leads import config
+    shutil.copy(EX / "demo_leads.json", tmp_path / "leads.json")
+    port = 8793
+    threading.Thread(target=server.serve, args=(port, tmp_path, DemoLLM()), daemon=True).start()
+    time.sleep(0.5)
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def get(path):
+        try:
+            r = opener.open(f"http://127.0.0.1:{port}{path}", timeout=5)
+            return r.status, r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers
+
+    assert get("/oauth/google/start")[0] == 409                      # no OAuth client set: explains, no redirect
+    assert call(port, "/api/state")[1]["gmail"] == {"configured": False, "connected": False, "email": "",
+                                                     "last_check": None, "error": None}
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cid")
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_SECRET", "secret")
+    code, h = get("/oauth/google/start")
+    assert code == 302 and h["Location"].startswith("https://accounts.google.com/") and "state=" in h["Location"]
+    code, h = get("/oauth/google/callback?code=abc&state=forged")      # a state we never issued is refused
+    assert code == 302 and "sign-in%20expired" in h["Location"] and not (tmp_path / "gmail.json").exists()
+    code, res = call(port, "/api/gmail/send", {"lead_id": "ledgerly.test", "to": "mira@ledgerly.test"})
+    assert code == 400 and "approve" in res["error"]

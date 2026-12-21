@@ -24,6 +24,10 @@ services:
         sync: false
       - key: CALENDLY_TOKEN             # Sequence 2: Calendly personal access token (read-only use)
         sync: false
+      - key: GOOGLE_CLIENT_ID           # Gmail: an OAuth client (Web application); see the README
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       - key: LEADS_TIMEZONE
         value: Asia/Kolkata
       - key: LEADS_WORK_HOURS           # used only when no Calendly token is set

@@ -1,0 +1,164 @@
+"""Gmail connection, sending and the reply watcher, against a fake Google."""
+import base64
+import email
+import json
+import os
+import stat
+
+import pytest
+
+from sprinto_leads import config, inbox
+from sprinto_leads.gmail import SCOPES, TOKEN_URL, Gmail, GmailAuth, strip_quoted
+from sprinto_leads.review import Reviewer
+from tests.test_sequence2 import LEAD, FakeCal, FakeLLM, offered_first, slots
+from sprinto_leads.sequence2 import Scheduler
+
+ME = "growth@sprinto.test"
+
+
+class Resp:
+    def __init__(self, code, data):
+        self.status_code, self._d = code, data
+        self.ok, self.content = code < 400, b"x"
+
+    def json(self):
+        return self._d
+
+
+class FakeGoogle:
+    def __init__(self, scope=SCOPES):
+        self.scope, self.sent, self.threads, self.refresh_ok = scope, [], {}, True
+
+    def post(self, url, data=None, timeout=None, **kw):
+        if url == TOKEN_URL and data["grant_type"] == "authorization_code":
+            return Resp(200, {"access_token": "at1", "refresh_token": "rt1", "expires_in": 3600, "scope": self.scope})
+        if url == TOKEN_URL:
+            return Resp(200, {"access_token": "at2", "expires_in": 3600}) if self.refresh_ok else Resp(400, {"error": "invalid_grant"})
+        return Resp(200, {})
+
+    def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+        path = url.split("/users/me", 1)[1]
+        if path == "/profile":
+            return Resp(200, {"emailAddress": ME})
+        if path == "/messages/send":
+            mid = f"m{len(self.sent) + 1}"
+            tid = json.get("threadId") or f"t{len(self.sent) + 1}"
+            msg = email.message_from_bytes(base64.urlsafe_b64decode(json["raw"]))
+            self.sent.append({"id": mid, "thread": tid, "msg": msg})
+            self.threads.setdefault(tid, []).append(self._m(mid, msg["From"], msg["Subject"], msg.get_payload()))
+            return Resp(200, {"id": mid, "threadId": tid})
+        if path.startswith("/messages/"):
+            return Resp(200, {"payload": {"headers": [{"name": "Message-ID", "value": f"<{path.split('/')[2]}@mail>"}]}})
+        if path.startswith("/threads/"):
+            return Resp(200, {"messages": self.threads.get(path.split("/")[2], [])})
+        return Resp(404, {"error": {"message": "nope"}})
+
+    def _m(self, mid, frm, subject, text):
+        data = base64.urlsafe_b64encode(text.encode()).decode()
+        return {"id": mid, "internalDate": str(1_700_000_000_000 + 1000 * len(self.sent)),
+                "payload": {"mimeType": "text/plain", "body": {"data": data},
+                            "headers": [{"name": "From", "value": frm}, {"name": "Subject", "value": subject},
+                                        {"name": "Message-ID", "value": f"<{mid}@mail>"}]}}
+
+    def reply(self, tid, frm, text):
+        self.threads[tid].append(self._m(f"r{sum(len(t) for t in self.threads.values())}", frm, "Re", text))
+
+
+@pytest.fixture(autouse=True)
+def google_client(monkeypatch):
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cid")
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_SECRET", "secret")
+    monkeypatch.setattr(config, "FROM_NAME", "Growth Lead")
+
+
+def connected(tmp_path, g=None):
+    g = g or FakeGoogle()
+    gm = Gmail(tmp_path, http=g)
+    assert gm.finish("code", "https://x/oauth/google/callback") == ME
+    return gm, g
+
+
+def test_connect_keeps_the_token_private_and_sends(tmp_path):
+    gm, g = connected(tmp_path)
+    assert gm.connected and gm.status()["email"] == ME and "refresh_token" not in json.dumps(gm.status())
+    assert stat.S_IMODE(os.stat(tmp_path / "gmail.json").st_mode) == 0o600
+    res = gm.send("mira@ledgerly.test", "SOC 2", "Hi Mira")
+    assert res == {"id": "m1", "thread_id": "t1", "message_id": "<m1@mail>", "from": ME}
+    m = g.sent[0]["msg"]
+    assert m["To"] == "mira@ledgerly.test" and m["From"] == f"Growth Lead <{ME}>" and "Hi Mira" in m.get_payload()
+    gm.send("mira@ledgerly.test", "Re: SOC 2", "times", thread_id="t1", in_reply_to="<r1@mail>")
+    assert g.sent[1]["thread"] == "t1" and g.sent[1]["msg"]["In-Reply-To"] == "<r1@mail>"
+    gm.disconnect()
+    assert not gm.connected
+
+
+def test_both_gmail_permissions_are_required(tmp_path):
+    with pytest.raises(GmailAuth, match="tick both"):
+        Gmail(tmp_path, http=FakeGoogle(scope="https://www.googleapis.com/auth/gmail.send")).finish("c", "r")
+    assert not (tmp_path / "gmail.json").exists()
+
+
+def test_revoked_access_asks_to_connect_again(tmp_path):
+    gm, g = connected(tmp_path)
+    gm._access = {"token": None, "exp": 0}
+    g.refresh_ok = False
+    with pytest.raises(GmailAuth, match="connect Gmail again"):
+        gm.thread("t1")
+    assert not gm.connected
+
+
+def test_strip_quoted():
+    text = "Thursday 3pm works.\n\nOn Mon, 21 Dec 2026 at 10:00, Growth Lead <g@x.test> wrote:\n> Hi Mira\n> old"
+    assert strip_quoted(text) == "Thursday 3pm works."
+    assert strip_quoted("Yes\n> quoted line\nthanks") == "Yes\nthanks"
+
+
+def setup_sent(tmp_path, gm):
+    res = gm.send("mira@ledgerly.test", "SOC 2", "Hi Mira")
+    drafts = {"ledgerly.test": {"versions": [{"v": 1, "subject": "SOC 2", "body": "Hi Mira"}], "status": "approved",
+                                "final": {"subject": "SOC 2", "body": "Hi Mira"}}}
+    (tmp_path / "drafts.json").write_text(json.dumps(drafts))
+    rv = Reviewer(tmp_path, [LEAD], FakeLLM([]))
+    rv.mark_sent("ledgerly.test", "mira@ledgerly.test", gmail={**res, "subject": "SOC 2"})
+    return rv
+
+
+def test_watcher_hands_replies_to_the_agent_and_waits_its_turn(tmp_path):
+    gm, g = connected(tmp_path)
+    rv = setup_sent(tmp_path, gm)
+    s = Scheduler(tmp_path, FakeLLM([{"kind": "interested", "note": "keen"}, offered_first]), calendar=FakeCal(slots()))
+    assert inbox.check(gm, rv, s) == {"threads": 1, "new_replies": 0, "fed": 0}   # our own email is not a reply
+
+    g.reply("t1", "Mira Shah <mira@ledgerly.test>", "Sounds good, when?\n\nOn Mon, Growth wrote:\n> Hi Mira")
+    assert inbox.check(gm, rv, s)["fed"] == 1
+    d = rv.book.data["ledgerly.test"]
+    assert d["reply_status"] == "interested" and d["inbox"][0]["text"] == "Sounds good, when?" and d["inbox"][0]["fed"]
+    assert s.pending("ledgerly.test")["kind"] == "approve_send"
+    assert inbox.check(gm, rv, s)["new_replies"] == 0                               # seen once only
+
+    # a second reply while the agent waits for the Growth Lead is kept, and handed over afterwards
+    g.reply("t1", "mira@ledgerly.test", "The first one works")
+    assert inbox.check(gm, rv, s) == {"threads": 1, "new_replies": 1, "fed": 0}
+    p = s.pending("ledgerly.test")
+    gm.send("mira@ledgerly.test", "Re: SOC 2", p["draft"]["body"], thread_id="t1", in_reply_to=inbox.last_message_id(d))
+    s.resume("ledgerly.test", "approve_send", {"subject": "Re: SOC 2", "body": p["draft"]["body"]})
+    assert inbox.check(gm, rv, s)["fed"] == 1                                       # our proposal is skipped
+    assert s.pending("ledgerly.test")["kind"] == "approve_booking"
+
+
+def test_bounce_is_flagged_not_fed(tmp_path):
+    gm, g = connected(tmp_path)
+    rv = setup_sent(tmp_path, gm)
+    s = Scheduler(tmp_path, FakeLLM([]), calendar=FakeCal(slots()))
+    g.reply("t1", "Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "Address not found")
+    assert inbox.check(gm, rv, s) == {"threads": 1, "new_replies": 1, "fed": 0}
+    assert rv.book.data["ledgerly.test"]["bounced"] and not s.started("ledgerly.test")
+
+
+def test_only_an_approved_draft_can_be_sent(tmp_path):
+    (tmp_path / "drafts.json").write_text(json.dumps({"ledgerly.test": {"versions": [{"v": 1}], "status": "pending"}}))
+    rv = Reviewer(tmp_path, [LEAD], FakeLLM([]))
+    with pytest.raises(ValueError, match="approve"):
+        rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")
+    with pytest.raises(ValueError, match="To address"):
+        rv.ready_to_send("ledgerly.test", "not-an-email")

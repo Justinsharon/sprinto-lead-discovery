@@ -1,0 +1,196 @@
+"""The Growth Lead's Gmail, connected with Google sign-in (OAuth).
+
+Sends an email only when the Growth Lead clicks Send on an approved draft, and reads the threads of
+emails sent that way so a prospect's reply reaches the scheduling agent without copy and paste.
+The refresh token lives in the data directory on the host's private disk: never in the repo, never
+in the API."""
+import base64
+import json
+import os
+import re
+import time
+import urllib.parse
+from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
+from pathlib import Path
+
+import requests
+
+from . import config
+
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+API = "https://gmail.googleapis.com/gmail/v1/users/me"
+SCOPES = "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly"
+BOUNCE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.I)
+QUOTE_START = re.compile(r"^(On .{5,200}wrote:|-{2,} ?Original Message ?-{2,}|From: .+)$", re.I | re.M)
+
+
+class GmailError(Exception):
+    pass
+
+
+class GmailAuth(GmailError):
+    """The connection is missing, expired or revoked: the Growth Lead must connect again."""
+
+
+def strip_quoted(text: str) -> str:
+    """Only what the prospect wrote this time, not the thread quoted below it."""
+    m = QUOTE_START.search(text or "")
+    text = text[:m.start()] if m else (text or "")
+    return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith(">")).strip()
+
+
+def _plain(payload: dict) -> str:
+    """The text/plain part of a Gmail message payload (or the HTML part with tags removed)."""
+    parts, html = [payload], ""
+    while parts:
+        p = parts.pop(0)
+        parts.extend(p.get("parts") or [])
+        data = (p.get("body") or {}).get("data")
+        if not data:
+            continue
+        raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
+        if p.get("mimeType") == "text/plain":
+            return raw
+        if p.get("mimeType") == "text/html" and not html:
+            html = re.sub(r"<br\s*/?>|</p>|</div>", "\n", raw, flags=re.I)
+            html = re.sub(r"<[^>]+>", "", html)
+    return html
+
+
+class Gmail:
+    def __init__(self, data_dir: Path, http=None):
+        self.path = Path(data_dir) / "gmail.json"
+        self.http = http or requests
+        self._access = {"token": None, "exp": 0.0}
+        self.last_check, self.last_error = None, None
+
+    # --- connection ------------------------------------------------------------------------------
+    @property
+    def configured(self) -> bool:
+        return bool(config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET)
+
+    def _tok(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    @property
+    def connected(self) -> bool:
+        return bool(self._tok().get("refresh_token"))
+
+    @property
+    def email(self) -> str:
+        return self._tok().get("email", "")
+
+    def status(self) -> dict:
+        return {"configured": self.configured, "connected": self.connected, "email": self.email,
+                "last_check": self.last_check, "error": self.last_error}
+
+    def auth_url(self, state: str, redirect_uri: str) -> str:
+        return AUTH_URL + "?" + urllib.parse.urlencode({
+            "client_id": config.GOOGLE_CLIENT_ID, "redirect_uri": redirect_uri, "response_type": "code",
+            "scope": SCOPES, "access_type": "offline", "prompt": "consent", "state": state,
+            "include_granted_scopes": "true"})
+
+    def finish(self, code: str, redirect_uri: str) -> str:
+        r = self.http.post(TOKEN_URL, timeout=20, data={
+            "code": code, "client_id": config.GOOGLE_CLIENT_ID, "client_secret": config.GOOGLE_CLIENT_SECRET,
+            "redirect_uri": redirect_uri, "grant_type": "authorization_code"})
+        tok = r.json() if r.content else {}
+        if not r.ok or not tok.get("refresh_token"):
+            raise GmailAuth(f"Google did not give access: {tok.get('error_description') or tok.get('error') or r.status_code}")
+        granted = set((tok.get("scope") or "").split())
+        if not set(SCOPES.split()) <= granted:
+            raise GmailAuth("tick both Gmail boxes on Google's screen: send, and read (to see replies)")
+        self._access = {"token": tok["access_token"], "exp": time.time() + int(tok.get("expires_in", 3600)) - 60}
+        self._save({"refresh_token": tok["refresh_token"]})
+        email = self._get("/profile")["emailAddress"]
+        self._save({"refresh_token": tok["refresh_token"], "email": email})
+        self.last_error = None
+        return email
+
+    def _save(self, data: dict):
+        tmp = self.path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # a refresh token: owner-only
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+        tmp.replace(self.path)
+
+    def disconnect(self):
+        rt = self._tok().get("refresh_token")
+        if rt:
+            try:
+                self.http.post(REVOKE_URL, data={"token": rt}, timeout=10)
+            except requests.RequestException:
+                pass
+        self.path.unlink(missing_ok=True)
+        self._access = {"token": None, "exp": 0.0}
+
+    def _token(self) -> str:
+        if self._access["token"] and time.time() < self._access["exp"]:
+            return self._access["token"]
+        rt = self._tok().get("refresh_token")
+        if not rt:
+            raise GmailAuth("Gmail is not connected")
+        r = self.http.post(TOKEN_URL, timeout=20, data={
+            "client_id": config.GOOGLE_CLIENT_ID, "client_secret": config.GOOGLE_CLIENT_SECRET,
+            "refresh_token": rt, "grant_type": "refresh_token"})
+        tok = r.json() if r.content else {}
+        if tok.get("error") in ("invalid_grant", "unauthorized_client"):
+            self.path.unlink(missing_ok=True)   # revoked or expired: say so, and offer Connect again
+            raise GmailAuth("Gmail access expired or was removed: connect Gmail again")
+        if not r.ok:
+            raise GmailError(f"Google token refresh failed ({r.status_code})")
+        self._access = {"token": tok["access_token"], "exp": time.time() + int(tok.get("expires_in", 3600)) - 60}
+        return self._access["token"]
+
+    def _call(self, method: str, path: str, **kw) -> dict:
+        r = self.http.request(method, API + path, timeout=30,
+                              headers={"Authorization": f"Bearer {self._token()}"}, **kw)
+        if r.status_code == 401:
+            self._access["token"] = None
+            raise GmailAuth("Gmail refused the access token: connect Gmail again")
+        if not r.ok:
+            try:
+                msg = r.json().get("error", {}).get("message", "")
+            except ValueError:
+                msg = ""
+            raise GmailError(f"Gmail answered {r.status_code}{': ' + msg if msg else ''}")
+        return r.json()
+
+    def _get(self, path: str, **params) -> dict:
+        return self._call("GET", path, params=params)
+
+    # --- mail ------------------------------------------------------------------------------------
+    def send(self, to: str, subject: str, body: str, thread_id: str | None = None,
+             in_reply_to: str | None = None) -> dict:
+        frm = self.email
+        if not frm:
+            raise GmailAuth("Gmail is not connected")
+        msg = EmailMessage()
+        msg["From"] = formataddr((config.FROM_NAME, frm)) if config.FROM_NAME else frm
+        msg["To"], msg["Subject"] = to, subject
+        if in_reply_to:
+            msg["In-Reply-To"] = msg["References"] = in_reply_to
+        msg.set_content(body)
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        sent = self._call("POST", "/messages/send", json={"raw": raw, **({"threadId": thread_id} if thread_id else {})})
+        head = self._get(f"/messages/{sent['id']}", format="metadata", metadataHeaders="Message-ID")
+        mid = next((h["value"] for h in head.get("payload", {}).get("headers", []) if h["name"].lower() == "message-id"), None)
+        return {"id": sent["id"], "thread_id": sent["threadId"], "message_id": mid, "from": frm}
+
+    def thread(self, thread_id: str) -> list[dict]:
+        t = self._get(f"/threads/{thread_id}", format="full")
+        out = []
+        for m in t.get("messages", []):
+            h = {x["name"].lower(): x["value"] for x in m.get("payload", {}).get("headers", [])}
+            name, addr = parseaddr(h.get("from", ""))
+            out.append({"id": m["id"], "at": int(m.get("internalDate", 0)) / 1000, "from_name": name,
+                        "from": addr.lower(), "subject": h.get("subject", ""), "message_id": h.get("message-id"),
+                        "text": strip_quoted(_plain(m.get("payload", {})))[:6000],
+                        "bounce": bool(BOUNCE.search(addr))})
+        return sorted(out, key=lambda x: x["at"])

@@ -6,12 +6,15 @@ import http.server
 import json
 import os
 import posixpath
+import secrets
 import threading
 import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import config, inbox
+from .gmail import Gmail, GmailAuth, GmailError
 from .llm import LLM
 from .metrics import compute
 from .review import REPLY_STATUS, Reviewer
@@ -98,6 +101,40 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
 
     run, reviewer = current()
     demo = cur["demo"]
+    gmail = Gmail(data_dir)
+    oauth_states: dict[str, float] = {}
+    check_lock = threading.Lock()
+
+    def check_inbox() -> dict:
+        """One pass of the reply watcher. Never two at once: the poller and a click can overlap."""
+        _, rv = current()
+        if rv.read_only or not gmail.connected:
+            return {"threads": 0, "new_replies": 0, "fed": 0}
+        with check_lock:
+            try:
+                res = inbox.check(gmail, rv, scheduler())
+                gmail.last_error = None
+                return res
+            except GmailError as e:
+                gmail.last_error = str(e)
+                raise
+            finally:
+                gmail.last_check = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    def poll_forever():
+        while True:
+            time.sleep(config.GMAIL_POLL_SECONDS)
+            try:
+                check_inbox()
+            except Exception as e:   # logged on the dashboard; the next pass tries again
+                gmail.last_error = gmail.last_error or str(e)
+
+    if not demo:
+        threading.Thread(target=poll_forever, daemon=True).start()
+
+    def redirect_uri(headers) -> str:
+        base = config.PUBLIC_URL or f"{headers.get('X-Forwarded-Proto') or 'http'}://{headers.get('Host')}"
+        return base + "/oauth/google/callback"
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
@@ -136,7 +173,10 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
+                                        "gmail": gmail.status(),
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
+            if self.path.startswith("/oauth/google/"):
+                return self._oauth()
             if self.path in ("/", ""):
                 self.send_response(302)
                 self.send_header("Location", "/dashboard/")
@@ -145,6 +185,38 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             if not (clean.startswith("/dashboard/") or clean.startswith("/docs/") or clean == "/dashboard"):
                 return self.send_error(404)   # never serve data/ or the code over HTTP
             return super().do_GET()
+
+        def _redirect(self, to: str):
+            self.send_response(302)
+            self.send_header("Location", to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _oauth(self):
+            """Connect Gmail: send the Growth Lead to Google's consent screen, then take the code back."""
+            url = urllib.parse.urlsplit(self.path)
+            q = dict(urllib.parse.parse_qsl(url.query))
+            if not gmail.configured:
+                return self._json(409, {"error": "add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the host settings first"})
+            if url.path == "/oauth/google/start":
+                now = time.time()
+                for k in [k for k, t in oauth_states.items() if now - t > 600]:
+                    oauth_states.pop(k, None)
+                st = secrets.token_urlsafe(24)
+                oauth_states[st] = now
+                return self._redirect(gmail.auth_url(st, redirect_uri(self.headers)))
+            if url.path == "/oauth/google/callback":
+                # the state must be one this server just handed out: stops a forged callback linking another mailbox
+                if not q.get("state") or oauth_states.pop(q["state"], None) is None:
+                    return self._redirect("/dashboard/?gmail=" + urllib.parse.quote("sign-in expired: try Connect Gmail again"))
+                if q.get("error") or not q.get("code"):
+                    return self._redirect("/dashboard/?gmail=" + urllib.parse.quote("not connected: " + (q.get("error") or "no code")))
+                try:
+                    gmail.finish(q["code"], redirect_uri(self.headers))
+                except GmailError as e:
+                    return self._redirect("/dashboard/?gmail=" + urllib.parse.quote(str(e)[:200]))
+                return self._redirect("/dashboard/?gmail=connected")
+            return self.send_error(404)
 
         def do_POST(self):
             if not self._authorized():
@@ -166,6 +238,24 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if self.path == "/api/sent":
                     reviewer.mark_sent(body.get("lead_id", ""), body.get("to") or "")
                     return self._json(200, {"ok": True})
+                if self.path == "/api/gmail/send":
+                    # sends only the approved text: the browser picks the address, never the words
+                    lid = body.get("lead_id", "")
+                    m = reviewer.ready_to_send(lid, body.get("to") or "")
+                    try:
+                        res = gmail.send(m["to"], m["subject"], m["body"])
+                    except GmailError as e:
+                        return self._json(502 if not isinstance(e, GmailAuth) else 401, {"error": str(e)})
+                    reviewer.mark_sent(lid, m["to"], gmail={**res, "subject": m["subject"]})
+                    return self._json(200, {"ok": True})
+                if self.path == "/api/gmail/check":
+                    try:
+                        return self._json(200, check_inbox())
+                    except GmailError as e:
+                        return self._json(502, {"error": str(e)})
+                if self.path == "/api/gmail/disconnect":
+                    gmail.disconnect()
+                    return self._json(200, {"ok": True})
                 if self.path == "/api/reply":
                     reviewer.set_reply(body.get("lead_id", ""), body.get("reply_status") or "")
                     return self._json(200, {"ok": True})
@@ -182,7 +272,21 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                         if v.get("reply_status") in REPLY_STATUS and d.get("status") == "sent":
                             reviewer.set_reply(lid, v["reply_status"])   # keep Sequence 1's field in step
                     elif self.path == "/api/s2/approve_send":
-                        v = s.resume(lid, "approve_send", {k: body[k] for k in ("subject", "body", "cancel") if k in body})
+                        ans = {k: body[k] for k in ("subject", "body", "cancel") if k in body}
+                        if body.get("via_gmail") and not body.get("cancel"):
+                            p, th = s.pending(lid), s.view(lid)
+                            if not p or p.get("kind") != "approve_send":
+                                raise ValueError("nothing waiting for approve send")
+                            if not (ans.get("subject") or "").strip() or not (ans.get("body") or "").strip():
+                                raise ValueError("the proposal needs a subject and a body")
+                            d = reviewer.book.data.get(lid) or {}
+                            tid = (d.get("sent") or {}).get("thread_id")
+                            try:   # in the same thread as the first email, as a reply to their latest message
+                                gmail.send(th["contact_email"], ans.get("subject") or "", ans.get("body") or "",
+                                           thread_id=tid, in_reply_to=inbox.last_message_id(d))
+                            except GmailError as e:
+                                return self._json(502, {"error": str(e)})
+                        v = s.resume(lid, "approve_send", ans)
                     elif self.path == "/api/s2/booking":
                         v = s.resume(lid, "approve_booking", {"taken": bool(body.get("taken"))})
                     else:
