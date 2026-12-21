@@ -48,14 +48,18 @@ class Hunter:
             self.disabled_reason = "Hunter rate limit or monthly credits reached"
             raise HunterUnavailable(self.disabled_reason)
         if r.status_code >= 400:
-            raise HunterUnavailable(f"Hunter error {r.status_code}")
+            try:
+                detail = "; ".join(e.get("details", "") for e in r.json().get("errors") or [])
+            except ValueError:
+                detail = ""
+            raise HunterUnavailable(f"Hunter error {r.status_code}" + (f": {detail}" if detail else ""))
         try:
             return r.json().get("data") or {}
         except ValueError:
             raise HunterUnavailable("Hunter returned non-JSON")
 
     def domain_people(self, domain: str) -> list[dict]:
-        data = self._get("domain-search", {"domain": domain, "type": "personal", "limit": 25})
+        data = self._get("domain-search", {"domain": domain, "type": "personal", "limit": config.HUNTER_DOMAIN_LIMIT})
         people = []
         for e in data.get("emails") or []:
             first, last = (e.get("first_name") or "").strip(), (e.get("last_name") or "").strip()
