@@ -138,6 +138,9 @@ class LLM:
             "max_tokens": max_tokens,
             "temperature": 0,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            # Every call here is structured extraction with the reasoning done in code. Reasoning models
+            # (e.g. DeepSeek V4.1) otherwise spend the whole max_tokens thinking and return no content.
+            "reasoning": {"enabled": False},
         }
         last = None
         for attempt in range(3):
@@ -153,9 +156,10 @@ class LLM:
                     raise LLMError(str(data["error"]))
                 self.calls += 1
                 self.cost_usd += float((data.get("usage") or {}).get("cost") or 0)
-                content = data["choices"][0]["message"].get("content")
+                choice = data["choices"][0]
+                content = choice["message"].get("content")
                 if not isinstance(content, str) or not content.strip():
-                    raise LLMError("empty model reply")
+                    raise LLMError("empty model reply" + (" (hit max_tokens)" if choice.get("finish_reason") == "length" else ""))
                 return parse_json(content)
             except (requests.RequestException, LLMError, ValueError, KeyError) as e:
                 last = e
