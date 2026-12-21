@@ -29,29 +29,42 @@ def read_feeds(fetcher, days: int) -> list[dict]:
     since = datetime.now(timezone.utc) - timedelta(days=days)
     items, seen = [], set()
     for feed, url in config.FEEDS.items():
-        page = fetcher.get(url)
-        if not page.ok:
-            continue
-        try:
-            root = ET.fromstring(page.html.encode())
-        except ET.ParseError:
-            continue
-        for it in root.iter("item"):
-            title = squash(it.findtext("title") or "")
-            key = re.sub(r"\W+", " ", title.lower()).strip()
-            if not title or key in seen:
-                continue
-            seen.add(key)
-            try:
-                date = parsedate_to_datetime(it.findtext("pubDate"))
-            except (TypeError, ValueError):
-                date = None
-            if date and date < since:
-                continue
-            summary = squash(BeautifulSoup(it.findtext("description") or "", "html.parser").get_text(" "))[:300]
-            items.append({"headline": title, "summary": summary, "url": it.findtext("link"), "source": feed,
-                          "date": date.isoformat() if date else None, "feed": feed})
+        for n in range(1, config.MAX_FEED_PAGES + 1):
+            page_items = _feed_page(fetcher, url if n == 1 else f"{url}?paged={n}")
+            fresh = 0
+            for it in page_items:
+                fresh += _add_item(it, feed, since, items, seen)
+            if not page_items or not fresh:   # past the news window, or no more pages
+                break
     return items
+
+
+def _feed_page(fetcher, url: str) -> list:
+    page = fetcher.get(url)
+    if not page.ok:
+        return []
+    try:
+        return list(ET.fromstring(page.html.encode()).iter("item"))
+    except ET.ParseError:
+        return []
+
+
+def _add_item(it, feed: str, since, items: list, seen: set) -> int:
+    """Append one RSS item if it is new and inside the window; return 1 if it was inside the window."""
+    title = squash(it.findtext("title") or "")
+    try:
+        date = parsedate_to_datetime(it.findtext("pubDate"))
+    except (TypeError, ValueError):
+        date = None
+    if date and date < since:
+        return 0
+    key = re.sub(r"\W+", " ", title.lower()).strip()
+    if title and key not in seen:
+        seen.add(key)
+        summary = squash(BeautifulSoup(it.findtext("description") or "", "html.parser").get_text(" "))[:300]
+        items.append({"headline": title, "summary": summary, "url": it.findtext("link"), "source": feed,
+                      "date": date.isoformat() if date else None, "feed": feed})
+    return 1
 
 
 def update_pool(pool_path, fresh: list[dict], days: int) -> list[dict]:
@@ -101,6 +114,38 @@ def triage(items: list[dict], llm) -> list[dict]:
                 out.append({**batch[n], **{k: r.get(k) for k in
                                            ("is_funding_round", "company", "round", "amount", "b2b_software", "what")}})
     return out
+
+
+def fill_rounds(rows: list[dict], fetcher, llm) -> int:
+    """Headlines often say only "raises $90M". For funding rows whose round is unknown, read the
+    article (the start is enough) and let the model name the round and judge B2B from the text."""
+    todo = [r for r in rows if r.get("is_funding_round") and r.get("company") and r.get("b2b_software") is not False
+            and str(r.get("round") or "unknown").lower() in ("unknown", "other", "")][:config.MAX_ROUND_LOOKUPS]
+    filled = 0
+    for r in todo:
+        page = fetcher.get(r["url"]) if r.get("url") else None
+        if not page or not page.ok:
+            continue
+        text = clean_html(page.html, r["url"]).text[:4000]
+        try:
+            res = llm.json(
+                f"Company: {r['company']}\nArticle start:\n{text}\n\nReturn JSON with keys: round (one of 'pre-seed', "
+                "'seed', 'pre-series a', 'series a', 'series b', 'series c', 'series d+', 'other', 'unknown'; use "
+                "'unknown' unless the article states the round), b2b_software (true, false or null, as in the headline task), "
+                "what (under 12 words: what the company sells).",
+                TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=300)
+        except LLMError:
+            continue
+        if not isinstance(res, dict):
+            continue
+        rnd = str(res.get("round") or "unknown").lower()
+        if rnd != "unknown":
+            r["round"], r["round_source"] = rnd, "funding article"
+            filled += 1
+        if res.get("b2b_software") is not None:
+            r["b2b_software"] = res["b2b_software"]
+        r["what"] = res.get("what") or r.get("what")
+    return filled
 
 
 def rubric1(rows: list[dict]) -> tuple[list[dict], list[dict]]:

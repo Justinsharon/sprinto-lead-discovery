@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import config
 from .contacts import find_contact
-from .discovery import read_feeds, registrable, resolve, rubric1, triage, update_pool
+from .discovery import fill_rounds, read_feeds, registrable, resolve, rubric1, triage, update_pool
 from .evidence_map import ROWS
 from .fetch import Fetcher
 from .feedback import Store
@@ -54,6 +54,9 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         items = update_pool(out_dir / "headline_pool.json", fresh, days)
         log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days")
         rows = triage(items, llm)
+        n = fill_rounds(rows, fetcher, llm)
+        if n:
+            log(f"rubric 1: round read from the funding article for {n} headlines that did not name it")
         kept, rubric1_dropped = rubric1(rows)
         log(f"rubric 1: {len(kept)} Series A-C B2B software companies, {len(rubric1_dropped)} headlines dropped")
         discovery.update(headlines=len(items), passed_rubric1=len(kept))

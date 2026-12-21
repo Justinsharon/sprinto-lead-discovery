@@ -41,8 +41,10 @@ FEEDS = {
     "techcrunch": "https://techcrunch.com/category/fundraising/feed/",
     "crunchbase_news": "https://news.crunchbase.com/feed/",
 }
+MAX_FEED_PAGES = 10          # WordPress feeds page with ?paged=N; read back until the news window ends
 NEWS_WINDOW_DAYS = int(os.environ.get("LEADS_NEWS_WINDOW_DAYS", "30"))   # how far back to read news
 FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
+MAX_ROUND_LOOKUPS = 40       # articles read to find a round the headline does not name
 ALLOWED_ROUNDS = {"series a", "series b", "series c"}
 MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "13"))          # shortlist: 12-13 a week
 
@@ -62,6 +64,7 @@ REVIEW_AT = 40
 EARLY_STAGE_HEADCOUNT = 50
 
 # --- Hunter.io (contact emails) -------------------------------------------------
+HUNTER_DOMAIN_LIMIT = int(os.environ.get("LEADS_HUNTER_DOMAIN_LIMIT", "10"))  # Free plan caps domain search at 10
 HUNTER_MAX_CALLS = int(os.environ.get("LEADS_HUNTER_MAX_CALLS", "26"))   # 2 per shortlisted company at most
 
 # --- Drafts and the feedback loop -------------------------------------------------
