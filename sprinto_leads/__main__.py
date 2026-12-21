@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 
 from . import config
@@ -16,13 +17,15 @@ def main():
     r.add_argument("--max", type=int, default=config.MAX_COMPANIES, help="companies to research (default 15)")
     r.add_argument("--days", type=int, default=config.NEWS_WINDOW_DAYS, help="news window in days (default 30)")
     r.add_argument("--domains", help="skip discovery: comma-separated websites, e.g. acme.com,foo.io")
-    r.add_argument("--out", default=str(ROOT / "data"))
+    r.add_argument("--out", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     d = sub.add_parser("discover", help="daily: bank today's funding headlines into data/headline_pool.json")
     d.add_argument("--days", type=int, default=config.NEWS_WINDOW_DAYS)
-    d.add_argument("--out", default=str(ROOT / "data"))
+    d.add_argument("--out", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     s = sub.add_parser("serve", help="dashboard + review queue at http://localhost:8000/dashboard/")
-    s.add_argument("--port", type=int, default=8000)
-    s.add_argument("--data", default=str(ROOT / "data"))
+    s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
+    s.add_argument("--host", help="interface to listen on (default 127.0.0.1, or LEADS_HOST); "
+                                  "anything else needs LEADS_DASHBOARD_PASSWORD")
+    s.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     a = ap.parse_args()
     if a.llm:
         config.set_provider(a.llm)
@@ -33,7 +36,7 @@ def main():
         discover_only(Path(a.out), a.days)
     else:
         from .server import serve
-        serve(a.port, Path(a.data))
+        serve(a.port, Path(a.data), host=a.host)
 
 
 if __name__ == "__main__":

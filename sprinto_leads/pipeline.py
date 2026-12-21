@@ -1,5 +1,6 @@
 """Trigger -> Input -> Processing/AI -> Output. Writes data/leads.json for the dashboard."""
 import json
+import os
 import time
 from urllib.parse import urlparse
 from datetime import datetime, timezone
@@ -117,7 +118,9 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         (out_dir / "runs").mkdir(exist_ok=True)
     path = out_dir / ("demo_leads.json" if (extra or {}).get("demo") else "leads.json")
     text = json.dumps(report, indent=1, default=str)
-    path.write_text(text)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)   # atomic: a running dashboard never reads a half-written file
     if not (extra or {}).get("demo"):
         (out_dir / "runs" / f"{started:%Y%m%d-%H%M%S}.json").write_text(text)
     log(f"wrote {path}  ({len(leads)} companies, {llm.calls} LLM calls, ${llm.cost_usd:.3f}, "
@@ -127,4 +130,6 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     n = draft_pending(leads, DraftBook(out_dir / "drafts.json"),
                       store, llm, log)
     log(f"{n} drafts waiting for review (nothing is sent)")
+    if path.exists():
+        os.utime(path)      # tell a running dashboard the drafts are written too, so it reloads once more
     return path

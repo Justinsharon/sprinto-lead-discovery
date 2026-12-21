@@ -1,7 +1,13 @@
 """Dashboard server: static files plus a small JSON API for the review queue."""
+import base64
 import functools
+import hmac
 import http.server
 import json
+import os
+import posixpath
+import threading
+import urllib.parse
 from pathlib import Path
 
 from .llm import LLM
@@ -18,13 +24,55 @@ def load(data_dir: Path):
     return json.loads((demo / "demo_leads.json").read_text()), demo, True
 
 
-def serve(port: int, data_dir: Path, llm=None):
-    run, store_dir, demo = load(data_dir)
-    reviewer = Reviewer(store_dir, run["leads"], llm or LLM(), read_only=demo)
+def check_auth(header: str | None, user: str, password: str) -> bool:
+    """HTTP Basic auth, compared in constant time."""
+    if not header or not header.startswith("Basic "):
+        return False
+    try:
+        got_user, _, got_pw = base64.b64decode(header[6:], validate=True).partition(b":")
+    except ValueError:
+        return False
+    # compare bytes: compare_digest raises on non-ASCII str, which would turn a bad login into a 500
+    return hmac.compare_digest(got_user, user.encode()) & hmac.compare_digest(got_pw, password.encode())
+
+
+def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
+    host = host or os.environ.get("LEADS_HOST", "127.0.0.1")
+    user = os.environ.get("LEADS_DASHBOARD_USER", "growth")
+    password = os.environ.get("LEADS_DASHBOARD_PASSWORD", "")
+    if host not in ("127.0.0.1", "localhost", "::1") and not password:
+        # the dashboard shows real people's names and emails: never expose it without a login
+        raise SystemExit(f"refusing to listen on {host} without LEADS_DASHBOARD_PASSWORD set")
+    llm = llm or LLM()
+    live, lock = data_dir / "leads.json", threading.Lock()
+    cur = {}
+
+    def current():
+        """(run, reviewer), reloaded when a new pipeline run rewrites leads.json, so a run started on
+        the host (first boot, or `python -m sprinto_leads run` in a shell) shows up without a restart."""
+        mtime = live.stat().st_mtime if live.exists() else None
+        with lock:
+            if not cur or cur["mtime"] != mtime:
+                run, store_dir, demo = load(data_dir)
+                cur.update(mtime=mtime, run=run, demo=demo,
+                           reviewer=Reviewer(store_dir, run["leads"], llm, read_only=demo))
+            return cur["run"], cur["reviewer"]
+
+    run, reviewer = current()
+    demo = cur["demo"]
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def _authorized(self) -> bool:
+            if not password or check_auth(self.headers.get("Authorization"), user, password):
+                return True
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Sprinto leads", charset="UTF-8"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
 
         def _json(self, code: int, obj):
             body = json.dumps(obj, default=str).encode()
@@ -34,23 +82,41 @@ def serve(port: int, data_dir: Path, llm=None):
             self.end_headers()
             self.wfile.write(body)
 
+        def do_HEAD(self):   # the stock handler would serve files without the checks in do_GET
+            if not self._authorized():
+                return
+            self.send_error(405)
+
         def do_GET(self):
+            if self.path == "/healthz":   # the host's health check sends no login; it reveals nothing
+                return self._json(200, {"ok": True})
+            if not self._authorized():
+                return
             if self.path.startswith("/api/state"):
+                run, reviewer = current()
                 return self._json(200, {"run": run, **reviewer.state()})
             if self.path in ("/", ""):
                 self.send_response(302)
                 self.send_header("Location", "/dashboard/")
                 return self.end_headers()
-            if not (self.path.startswith("/dashboard/") or self.path.startswith("/docs/")):
+            clean = posixpath.normpath(urllib.parse.unquote(self.path.split("?", 1)[0].split("#", 1)[0]))
+            if not (clean.startswith("/dashboard/") or clean.startswith("/docs/") or clean == "/dashboard"):
                 return self.send_error(404)   # never serve data/ or the code over HTTP
             return super().do_GET()
 
         def do_POST(self):
+            if not self._authorized():
+                return
+            # The browser re-sends Basic credentials on any request, including a form another site submits.
+            # Requiring JSON forces a CORS preflight, which this server never approves.
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                return self._json(415, {"error": "send application/json"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > 200_000:
                     return self._json(413, {"error": "too large"})
                 body = json.loads(self.rfile.read(n) or b"{}")
+                _, reviewer = current()
                 if self.path == "/api/review":
                     rec = reviewer.review(body.get("lead_id", ""), body.get("action", ""), body.get("subject", ""),
                                           body.get("body", ""), body.get("reason", ""))
@@ -65,5 +131,6 @@ def serve(port: int, data_dir: Path, llm=None):
                 return self._json(400, {"error": str(e).strip("'")})
 
     handler = functools.partial(Handler, directory=str(ROOT))
-    print(f"Dashboard: http://localhost:{port}/dashboard/" + ("   (demo data, read-only)" if demo else ""))
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+    print(f"Dashboard: http://{host}:{port}/dashboard/" + ("   (demo data, read-only)" if demo else "")
+          + ("   (login required)" if password else ""), flush=True)
+    http.server.ThreadingHTTPServer((host, port), handler).serve_forever()
