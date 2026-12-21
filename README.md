@@ -144,7 +144,7 @@ and allow *send*, *read* and *calendar events* (to book the meetings). Then:
 
 - An approved draft gets **Send from Gmail**. One click (and a confirm) sends it from your address; nothing
   is ever sent without that click, and only the approved text goes out.
-- Every few minutes (`LEADS_GMAIL_POLL_SECONDS`, default 300) the server reads the threads of emails sent this
+- Every 20 seconds (`LEADS_GMAIL_POLL_SECONDS`, minimum 10) the server reads the threads of emails sent this
   way. A new message from the prospect shows under **Replies in the Gmail thread** and goes straight to the
   scheduling agent, so there's nothing to paste. Bounces are flagged instead. **Check replies** looks now.
 - The agent's replies go out in the same Gmail thread, as a reply to their message.

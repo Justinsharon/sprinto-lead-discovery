@@ -320,7 +320,8 @@ class Scheduler:
                     "log": _ev("reading the reply failed: handing off")}
         kind = res.get("kind") if res.get("kind") in REPLY_KINDS else "unclear"
         offered = {s["start"]: s for s in st.get("times_proposed", [])}
-        status = {"not_interested": "not_interested", "opt_out": "not_interested", "maybe": "maybe"}.get(
+        status = {"not_interested": "not_interested", "opt_out": "not_interested", "maybe": "maybe",
+                  "needs_human": "maybe", "unclear": "maybe"}.get(       # they replied; a person decides
             kind, "interested" if kind in POSITIVE else st.get("reply_status", "no_reply"))
         out = {"reply_kind": kind, "reply_note": str(res.get("note") or "")[:300], "reply_status": status,
                "asked_times": [t for t in (res.get("asked_times") or []) if isinstance(t, str)][:3],
