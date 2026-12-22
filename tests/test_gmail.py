@@ -114,6 +114,7 @@ def test_revoked_access_asks_to_connect_again(tmp_path):
 def test_strip_quoted_when_gmail_wraps_the_quote_line():
     text = "What times work?\n\nOn Tue, Dec 22, 2026 at 10:44 PM A Long Name <\na.long_name@x.test> wrote:\n\n> Hi Kai"
     assert strip_quoted(text) == "What times work?"
+    assert strip_quoted(text.replace("\n", "\r\n")) == "What times work?"
 
 
 def test_strip_quoted():

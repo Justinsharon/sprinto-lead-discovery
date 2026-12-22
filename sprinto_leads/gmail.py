@@ -44,8 +44,9 @@ FOOTER = re.compile(r"^(?:-- ?|[_\-=*]{5,})\s*$", re.M)   # "-- " separator, or 
 
 def strip_quoted(text: str) -> str:
     """Only what the prospect wrote this time, not the thread quoted below it."""
-    m = QUOTE_START.search(text or "")
-    text = text[:m.start()] if m else (text or "")
+    text = (text or "").replace("\r\n", "\n")          # Gmail sends CRLF, which hides line ends from the patterns
+    m = QUOTE_START.search(text)
+    text = text[:m.start()] if m else text
     f = FOOTER.search(text)                   # a signature or an organisation's disclaimer footer
     text = text[:f.start()] if f else text
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith(">")).strip()
