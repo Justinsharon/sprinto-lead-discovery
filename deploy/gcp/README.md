@@ -48,39 +48,25 @@ sudo mkdir -p /etc/sprinto && sudo nano /etc/sprinto/env
 
 Paste [env.example](env.example), fill it in, and save. Keys go in this file only.
 
-## 5. Copy the data from Render
-
-Someone with access to the Render service:
-
-1. Makes sure it runs this repo at or after the commit that added `/api/export`.
-2. Sets `LEADS_EXPORT_TOKEN` to a long random value (`openssl rand -hex 24`) and waits for the restart.
-
-Then, on the VM (the token is typed, not saved or shown):
+## 5. Start it, copying the data from the Render dashboard
 
 ```bash
-read -rs TOKEN
+curl -fsSLO https://raw.githubusercontent.com/Justinsharon/sprinto-lead-discovery/main/deploy/gcp/vm.sh && sudo bash vm.sh HOST https://sprinto-leads.onrender.com
 ```
 
-```bash
-sudo mkdir -p /opt/sprinto && curl -fsS -H "Authorization: Bearer $TOKEN" https://sprinto-leads.onrender.com/api/export | sudo tee /opt/sprinto/export.tgz >/dev/null && ls -lh /opt/sprinto/export.tgz
-```
+It installs Docker, builds the app and, because the disk is empty, copies from the Render dashboard every
+lead with its evidence, the drafts, and the reviews with their lessons. Nothing changes on Render. The
+Gmail and HubSpot connections and the reply conversations stay behind, and the test emails go back to
+approved, as **Reset this test** does. It then gets the HTTPS certificate and prints
+`live: https://HOST/dashboard/`.
 
-Afterwards, remove `LEADS_EXPORT_TOKEN` on Render. The file holds every lead, draft, conversation and
-lesson. It leaves behind the Render Gmail sign-in and the HubSpot record ids, because the VM uses your
-own accounts: HubSpot creates its pipeline again and syncs the sent conversations on its own.
+## 6. Connect
 
-## 6. Start it
+Open the dashboard and press **Connect Gmail**; sign in with your Gmail and allow every box. HubSpot
+creates its pipeline in your account and syncs on its own.
 
-```bash
-curl -fsSLO https://raw.githubusercontent.com/Justinsharon/sprinto-lead-discovery/main/deploy/gcp/vm.sh && sudo bash vm.sh HOST
-```
-
-It installs Docker, builds the app, restores the data from step 5 (only onto an empty disk), gets the
-HTTPS certificate and prints `live: https://HOST/dashboard/`. Then:
-
-1. Open the dashboard and press **Connect Gmail**; sign in with your Gmail and allow every box.
-2. Press **Reset this test** on each old test conversation.
-3. Delete the copy: `sudo rm /opt/sprinto/export.tgz`.
+(If the old dashboard cannot be reached, `GET /api/export` with `LEADS_EXPORT_TOKEN` on the old host gives a
+file to put at `/opt/sprinto/export.tgz` before running `vm.sh`.)
 
 ## Later
 

@@ -26,12 +26,19 @@ def main():
     s.add_argument("--host", help="interface to listen on (default 127.0.0.1, or LEADS_HOST); "
                                   "anything else needs LEADS_DASHBOARD_PASSWORD")
     s.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
+    m = sub.add_parser("import-state", help="move: copy the leads, drafts and lessons from a running dashboard")
+    m.add_argument("url", help="the dashboard's address, e.g. https://sprinto-leads.onrender.com")
+    m.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
+    m.add_argument("--force", action="store_true", help="replace leads.json if there is one")
     a = ap.parse_args()
     if a.llm:
         config.set_provider(a.llm)
     if a.cmd == "run":
         doms = [d.strip() for d in a.domains.split(",") if d.strip()] if a.domains else None
         run(Path(a.out), a.max, a.days, doms)
+    elif a.cmd == "import-state":
+        from .import_state import main as import_state
+        import_state(a.url, Path(a.data), a.force)
     elif a.cmd == "discover":
         discover_only(Path(a.out), a.days)
     else:
