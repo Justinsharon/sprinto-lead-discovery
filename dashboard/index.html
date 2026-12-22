@@ -196,6 +196,20 @@ header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hove
 .outcome { margin-top: 14px; font-size: 14px; }
 .isnew { animation: rise 320ms cubic-bezier(.16, 1, .3, 1); }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* ---- a live research run, started from this page ---- */
+.runner { margin-bottom: 20px; }
+.runner .rhead { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.runner .rhead > div:first-child { flex: 1 1 420px; }
+.runner h2 { font-size: 18px; letter-spacing: -.015em; }
+.runner .rctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.runner select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+.runner .clock { font-size: 34px; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.runner .rail { margin: 14px 0 10px; }
+.runner .rail li.done { color: var(--text-primary); border-color: var(--text-secondary); }
+.runlog { font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); border-radius: 8px; padding: 10px 12px;
+  max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); }
+.runlog div:last-child { color: var(--text-primary); }
+.runner .outcome b { font-variant-numeric: tabular-nums; }
 @media (max-width: 1100px) { .picks, .scene { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .isnew { animation: none; } aside { transition: none; } }
 </style>
@@ -214,6 +228,7 @@ header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hove
 <main>
   <div id="banner"></div>
   <div id="rehearsal"></div>
+  <section class="panel runner" id="runner" aria-label="Run new research"></section>
   <section class="panel research" id="research" aria-label="Research and evidence"></section>
   <div id="said" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
   <section class="tiles" id="tiles" aria-label="Run summary"></section>
@@ -573,6 +588,60 @@ function tick() {
 }
 function endReplay() { clearTimeout(R.timer); R.timer = null; R.at = -1; renderResearch(true); $("#rplay").focus({preventScroll: true}); }
 
+// ---- a live research run: the same pipeline as `python -m sprinto_leads run`, its steps shown as they print
+const RUN_STAGES = [["Funding news", /feeds:/], ["Rubric 1", /rubric 1/], ["Websites", /: domain /], ["Research & score", /researching |-> /],
+  ["Decision-maker", /contact:/], ["Email", /email:/], ["Drafts", /drafted|drafts waiting/]];
+let RUNPOLL = null, RUNWAS = null, RUNN = 5;
+function runStage(lines) { let at = -1; lines.forEach((ln) => RUN_STAGES.forEach(([, re], i) => { if (re.test(ln) && i > at) at = i; })); return at; }
+function renderRunner() {
+  const box = $("#runner"), st = S.runner; if (!st) { box.style.display = "none"; return; }
+  box.style.display = "";
+  const lines = st.lines || [], at = runStage(lines), failed = !st.running && st.code && st.code !== 0;
+  const rail = `<ol class="rail">${RUN_STAGES.map(([n], i) => `<li ${i === at && st.running ? 'aria-current="step"' : i <= at ? 'class="done"' : ""}>${n}</li>`).join("")}</ol>`;
+  const log = `<div class="runlog" id="runlog" aria-live="polite">${lines.slice(-14).map((l) => `<div>${esc(l)}</div>`).join("") || "<div>Starting…</div>"}</div>`;
+  const q = leads().filter((l) => l.verdict === "qualify").length;
+  let head, body = "";
+  if (st.running) {
+    head = `<div><h2>Researching now: ${st.companies} companies from the last ${st.days} days of funding news</h2>
+      <p class="hint">Real pages, real model calls and Hunter.io. The leads below switch to the new run when it finishes.</p></div>
+      <div class="clock" aria-label="seconds elapsed">${st.elapsed_s ?? 0}s</div>`;
+    body = rail + log;
+  } else {
+    const done = st.finished_at && RUNWAS !== null;
+    head = `<div><h2>Find new leads now</h2><p class="hint">${done && !failed
+        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${leads().length}</b> companies, <b>${q}</b> qualified. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
+        : failed ? `<span style="color:var(--critical-text)">The run stopped</span> after ${st.elapsed_s}s: ${esc(lines.at(-1) || "no output")}. The list below is unchanged.`
+        : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. About a minute. ${st.left_today} of ${st.per_day} runs left today.`}</p></div>
+      <div class="rctl"><label for="runn" class="faint">Companies</label><select id="runn">${[3, 5, 8].map((n) => `<option ${n === RUNN ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button class="btn-primary" id="runstart" ${st.left_today ? "" : "disabled"}>Run new research</button>
+        ${st.can_restore ? `<button id="runback" title="Put back the list this run replaced">Back to the previous list</button>` : ""}</div>`;
+    if ((done || failed) && lines.length) body = `<details><summary class="faint">What the run printed</summary>${log}</details>`;
+  }
+  box.innerHTML = `<div class="rhead">${head}</div>${body}`;
+  const lg = $("#runlog"); if (lg) lg.scrollTop = lg.scrollHeight;
+  if ($("#runn")) $("#runn").onchange = (e) => { RUNN = +e.target.value; };
+  if ($("#runstart")) $("#runstart").onclick = async () => {
+    const n = +$("#runn").value;
+    if (!confirm(`Run real research on ${n} companies now? It spends Hunter.io searches and model credit, and the leads below switch to the new run.`)) return;
+    try { S.runner = await api("/api/run", {companies: n, days: 30}); RUNWAS = true; renderRunner(); pollRun(); }
+    catch (e) { alert(e.message); }
+  };
+  if ($("#runback")) $("#runback").onclick = async () => {
+    if (!confirm("Put back the list this run replaced?")) return;
+    try { await api("/api/run/restore", {}); RUNWAS = null; await refresh(); flash("The previous list is back."); } catch (e) { alert(e.message); }
+  };
+  if (st.running) pollRun();
+}
+function pollRun() {
+  clearTimeout(RUNPOLL);
+  RUNPOLL = setTimeout(async () => {
+    try { S.runner = await (await fetch("/api/run")).json(); } catch { return pollRun(); }
+    if (S.runner.running) { RUNWAS = true; renderRunner(); return; }
+    await refresh();                               // the run wrote leads.json: load the new companies
+    flash(S.runner.code ? "The run stopped: see what it printed." : `New research ready: ${leads().length} companies.`);
+  }, 1000);
+}
+
 function renderRows() {
   const all = leads().filter(matches), short = !ALL && FILTER === "all" && !$("#q").value.trim();
   const rows = short ? all.slice(0, 10) : all;
@@ -832,7 +901,7 @@ function render() {
   const w = S.worker || {};
   $("#worker").textContent = S.read_only ? "read-only demo" : w.busy ? "learning & redrafting…" : (w.last_error ? "⚠ " + w.last_error : w.last_event || "");
   renderGmail(); document.documentElement.style.scrollPaddingTop = $("header").offsetHeight + 12 + "px";   // the header grows with the status chips
-  renderResearch(); renderTiles(); renderFunnel(); renderLearning(); renderRows();
+  renderRunner(); renderResearch(); renderTiles(); renderFunnel(); renderLearning(); renderRows();
   if (SEL !== null && !DIRTY) openDetail(SEL, true);
 }
 async function refresh() {

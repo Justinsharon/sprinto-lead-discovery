@@ -197,6 +197,15 @@ to you, so the meetings also show under your own activities. Test conversations 
 deal name.
 
 
+### Run new research from the dashboard
+
+**Run new research** at the top of the page starts a real run on 3, 5 or 8 companies from the last 30 days of
+funding news: the same `python -m sprinto_leads run` as in a shell, with each step shown as it prints and a
+clock. Companies, feeds, model calls and drafts are worked on in parallel (`LEADS_WORKERS`, default 8), so a
+run takes about a minute. One runs at a time, at most `LEADS_RUNS_PER_DAY` (default 8) a day, since each one
+spends Hunter.io searches and model credit. The list it replaces is kept in `runs/before-*.json`; **Back to the
+previous list** puts it back. A run that finds nothing, or whose model calls all fail, leaves the list as it was.
+
 ### The research trace
 
 Each run saves a `trace` in `leads.json`: every step in order, with its time and the company it was for. The steps are:
