@@ -471,8 +471,9 @@ def judge(llm, talk: str, question: str) -> str | None:
     cannot find every part right and still say fail."""
     r = llm.json(f"TEXT\n<<<\n{talk}\n>>>\n\nREQUIREMENTS\n{question}\n\nSplit the requirements into single points and check each one. "
                  'Return {"points": [{"point": "...", "evidence": "the words that show it", "met": true or false}]}. '
+                 "At most 6 points, each at most 10 words, on one line of JSON. Evidence at most 12 words, and empty when the point is met. "
                  "Judge only what is asked; what the requirements call fine is fine.",
-                 JUDGE, model=config.MODEL_SMART, max_tokens=700)
+                 JUDGE, model=config.MODEL_SMART, max_tokens=900)
     points = [p for p in (r.get("points") if isinstance(r, dict) else None) or [] if isinstance(p, dict)]
     unmet = [f"{p.get('point')} ({p.get('evidence')})" for p in points if p.get("met") is not True]
     return "judge: " + ("; ".join(unmet)[:300] or "no answer") if unmet or not points else None

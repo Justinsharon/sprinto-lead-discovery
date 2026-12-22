@@ -56,9 +56,11 @@ def test_an_email_with_one_fact_is_rewritten_once_and_the_better_one_kept():
 def test_a_guess_about_their_team_is_rewritten():
     from sprinto_leads.drafts import GUESS
     for bad in ("Your team is probably already working out how to answer those requests", "you're likely fielding security reviews",
-                "I imagine you are busy", "Your security team must be stretched"):
+                "I imagine you are busy", "Your security team must be stretched",
+                "so compliance readiness is clearly on the radar", "You\u2019re already fielding these requests"):
         assert GUESS.search(bad), bad
-    for ok in ("Banks usually ask for SOC 2 before they sign", "Security reviews are likely to grow as you sell to banks", "Would you be open to a call?"):
+    for ok in ("Banks usually ask for SOC 2 before they sign", "Security reviews are likely to grow as you sell to banks", "Would you be open to a call?",
+               "You are already trusted by Northbank"):
         assert not GUESS.search(ok), ok
     lead = {"company": "Acme", "domain": "acme.test", "contact": {"name": "Bo Roy", "title": "CTO"}, "news": {}, "fields": {}}
     todo = ["Acme is growing. Your team is probably busy.", "Acme is growing. Banks usually ask for SOC 2."]

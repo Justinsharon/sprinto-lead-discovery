@@ -14,8 +14,9 @@ FIXED_RULES = """Fixed rules (never break these):
 4. End with one short ask (under 15 words) for a 30-minute intro call. No calendar links.
 5. 70-120 words in the body. Plain text. No bullet points, no exclamation marks.
 6. Use only facts from the FACTS list. Never invent customers, numbers, deadlines or claims about Sprinto.
-   Never guess what their team is doing, thinking or struggling with ("your team is probably working out..."). Say what buyers
-   like theirs usually ask for instead.
+   Never guess what their team is doing, thinking or struggling with ("your team is probably working out..."),
+   or what a fact shows about their priorities ("so compliance is clearly on your radar"). Say what their kind of buyer
+   usually asks for instead, and name that buyer ("banks usually ask for...").
 7. Address the person by first name."""
 
 SYSTEM = ("You write first-touch B2B emails for Sprinto's Growth Lead. They will be reviewed and edited by "
@@ -78,7 +79,9 @@ def lessons_block(lessons: list[dict], examples: list[dict]) -> str:
 # a guess about the inside of their company, which no fact on the list can support
 GUESS = re.compile(r"\b(?:you|your (?:\w+ ){0,2}(?:team|teams|company|people|engineers))(?:'re|\u2019re| is| are| have| has|'ve|\u2019ve)? "
                    r"(?:probably|likely|surely|no doubt|undoubtedly|presumably|must be)\b"
-                   r"|\b(?:probably|likely|presumably|no doubt|i imagine|i(?:'m| am) sure|i(?:'d| would) guess) (?:that )?(?:you|your team)\b", re.I)
+                   r"|\b(?:probably|likely|presumably|no doubt|i imagine|i(?:'m| am) sure|i(?:'d| would) guess) (?:that )?(?:you|your team)\b"
+                   r"|\bon (?:the|your) radar\b|\btop of mind\b|\b(?:clearly|obviously|evidently) (?:a |your |an? \w+ )?priority\b"
+                   r"|\b(?:you(?:'re|\u2019re| are)|your (?:\w+ )?team is) already (?:thinking|feeling|fielding|preparing|dealing|working (?:out|through|on))\b", re.I)
 
 
 def write_draft(lead: dict, llm, lessons: list[dict], examples: list[dict], lessons_version: int) -> dict:
