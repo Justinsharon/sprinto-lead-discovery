@@ -57,7 +57,7 @@ class Runner:
                 (self.data_dir / "runs").mkdir(parents=True, exist_ok=True)
                 shutil.copy2(live, self.data_dir / "runs" / f"before-{datetime.now():%Y%m%d-%H%M%S}.json")
             argv = self.argv or [sys.executable, "-u", "-m", "sprinto_leads", "run", "--max", str(companies),
-                                 "--days", str(days), "--out", str(self.data_dir)]
+                                 "--days", str(days), "--out", str(self.data_dir), "--keep"]
             self.proc = subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, bufsize=1, env={**os.environ, "PYTHONUNBUFFERED": "1"})
             self.today.append(datetime.now(timezone.utc).date().isoformat())
@@ -75,6 +75,20 @@ class Runner:
         code = proc.wait()
         with self.lock:
             self.st.update(running=False, finished_at=time.time(), code=code)
+
+    def merge_back(self) -> str:
+        """Once, for a run made before runs added to the list: put the list it replaced back beside it."""
+        import json
+        from .scoring import keep_previous
+        b, live = self.backups(), self.data_dir / "leads.json"
+        if not b or not live.exists():
+            return "nothing to merge: no earlier list kept in runs/"
+        now = json.loads(live.read_text())
+        merged = keep_previous(now, max((json.loads(p.read_text()) for p in b), key=lambda r: len(r.get("leads") or [])))
+        tmp = live.with_suffix(".tmp")
+        tmp.write_text(json.dumps(merged, indent=1, default=str))
+        os.replace(tmp, live)
+        return f"{len(merged['leads'])} companies: {len(now.get('leads') or [])} from the latest run, {merged['kept_previous']} kept from before"
 
     def restore(self) -> dict:
         with self.lock:

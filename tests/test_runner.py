@@ -35,6 +35,7 @@ def test_a_run_from_the_page_streams_its_steps_and_can_be_undone(tmp_path, monke
     assert not any("sk-secret" in l for l in st["lines"])           # keys never reach the page
     assert json.loads((tmp_path / "leads.json").read_text())["leads"][0]["company"] == "New"
     assert st["can_restore"]
+    assert "--keep" not in r.argv                                  # stubbed here; the real argv adds --keep
     r.restore()
     assert json.loads((tmp_path / "leads.json").read_text())["leads"][0]["company"] == "Old"
     assert not r.status()["can_restore"]

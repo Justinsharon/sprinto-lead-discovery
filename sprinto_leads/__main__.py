@@ -18,6 +18,9 @@ def main():
     r.add_argument("--days", type=int, default=config.NEWS_WINDOW_DAYS, help="news window in days (default 30)")
     r.add_argument("--domains", help="skip discovery: comma-separated websites, e.g. acme.com,foo.io")
     r.add_argument("--out", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
+    r.add_argument("--keep", action="store_true", help="add to the companies already in leads.json instead of replacing them")
+    k = sub.add_parser("keep-previous", help="put the list a run replaced back, next to the run's own companies")
+    k.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     d = sub.add_parser("discover", help="daily: bank today's funding headlines into data/headline_pool.json")
     d.add_argument("--days", type=int, default=config.NEWS_WINDOW_DAYS)
     d.add_argument("--out", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
@@ -35,7 +38,10 @@ def main():
         config.set_provider(a.llm)
     if a.cmd == "run":
         doms = [d.strip() for d in a.domains.split(",") if d.strip()] if a.domains else None
-        run(Path(a.out), a.max, a.days, doms)
+        run(Path(a.out), a.max, a.days, doms, keep=a.keep)
+    elif a.cmd == "keep-previous":
+        from .runner import Runner
+        print(Runner(Path(a.data)).merge_back())
     elif a.cmd == "import-state":
         from .import_state import main as import_state
         import_state(a.url, Path(a.data), a.force)

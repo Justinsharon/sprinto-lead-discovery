@@ -504,7 +504,8 @@ const earned = (l) => SIGNALS.map(([key, label, color]) => ({key, label, color, 
 const cutTo = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
 const proofLi = (x, cls = "") => `<li class="${cls}"><span class="pt">+${x.s.points}</span><div><div class="lb"><i style="background:${v(x.color)}"></i>${esc(x.label)}</div>
   <div class="q">${esc(cutTo(x.proof.val, 90))}${x.proof.quote && x.proof.quote !== x.proof.val ? ` “${esc(cutTo(x.proof.quote, 70))}”` : ""} ${x.proof.url ? link(/^https?:/.test(x.proof.url) ? x.proof.url : "https://" + x.proof.url, x.proof.page || "source") : ""}</div></div></li>`;
-const picks = () => leads().filter((l) => reviewable(l) && l.contact && l.score).slice(0, 3);
+// the latest run's own companies first: earlier ones kept in the list (carried_from) fill the rest
+const picks = () => { const ok = leads().filter((l) => reviewable(l) && l.contact && l.score); return [...ok.filter((l) => !l.carried_from), ...ok.filter((l) => l.carried_from)].slice(0, 3); };
 function whoHtml(l) {
   const e = l.email || {};
   return `<b>${esc(l.contact.name)}</b>, ${esc(l.contact.title)}<br>${e.address ? `<span class="email">${esc(e.address)}</span> <span class="pill ${e.verified ? "good" : "warn"}">${e.verified ? "verified" : esc(e.confidence || "unverified") + (e.confidence ? " confidence" : "")}</span>` : '<span class="faint">no email found</span>'}`;
@@ -599,22 +600,23 @@ function renderRunner() {
   const lines = st.lines || [], at = runStage(lines), failed = !st.running && st.code && st.code !== 0;
   const rail = `<ol class="rail">${RUN_STAGES.map(([n], i) => `<li ${i === at && st.running ? 'aria-current="step"' : i <= at ? 'class="done"' : ""}>${n}</li>`).join("")}</ol>`;
   const log = `<div class="runlog" id="runlog" aria-live="polite">${lines.slice(-14).map((l) => `<div>${esc(l)}</div>`).join("") || "<div>Starting…</div>"}</div>`;
-  const q = leads().filter((l) => l.verdict === "qualify").length;
+  const fresh = leads().filter((l) => !l.carried_from), q = fresh.filter((l) => l.verdict === "qualify").length;
+  const rv = fresh.filter((l) => l.verdict === "review").length, kept = S.run.kept_previous || 0;
   let head, body = "";
   if (st.running) {
     head = `<div><h2>Researching now: ${st.companies} companies from the last ${st.days} days of funding news</h2>
-      <p class="hint">Real pages, real model calls and Hunter.io. The leads below switch to the new run when it finishes.</p></div>
+      <p class="hint">Real pages, real model calls and Hunter.io. The new companies join the list below when it finishes.</p></div>
       <div class="clock" aria-label="seconds elapsed">${st.elapsed_s ?? 0}s</div>`;
     body = rail + log;
   } else {
     const done = st.finished_at && RUNWAS !== null;
     head = `<div><h2>Find new leads now</h2><p class="hint">${done && !failed
-        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${leads().length}</b> companies, <b>${q}</b> qualified. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
+        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.length}</b> new companies, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
         : failed ? `<span style="color:var(--critical-text)">The run stopped</span> after ${st.elapsed_s}s: ${esc(lines.at(-1) || "no output")}. The list below is unchanged.`
         : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. About a minute. ${st.left_today} of ${st.per_day} runs left today.`}</p></div>
       <div class="rctl"><label for="runn" class="faint">Companies</label><select id="runn">${[3, 5, 8].map((n) => `<option ${n === RUNN ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn-primary" id="runstart" ${st.left_today ? "" : "disabled"}>Run new research</button>
-        ${st.can_restore ? `<button id="runback" title="Put back the list this run replaced">Back to the previous list</button>` : ""}</div>`;
+        ${st.can_restore ? `<button id="runback" title="Undo the last run: the list as it was before it">Undo the last run</button>` : ""}</div>`;
     if ((done || failed) && lines.length) body = `<details><summary class="faint">What the run printed</summary>${log}</details>`;
   }
   box.innerHTML = `<div class="rhead">${head}</div>${body}`;
@@ -622,12 +624,12 @@ function renderRunner() {
   if ($("#runn")) $("#runn").onchange = (e) => { RUNN = +e.target.value; };
   if ($("#runstart")) $("#runstart").onclick = async () => {
     const n = +$("#runn").value;
-    if (!confirm(`Run real research on ${n} companies now? It spends Hunter.io searches and model credit, and the leads below switch to the new run.`)) return;
+    if (!confirm(`Run real research on ${n} companies now? It spends Hunter.io searches and model credit, and the new companies are added to the list.`)) return;
     try { S.runner = await api("/api/run", {companies: n, days: 30}); RUNWAS = true; renderRunner(); pollRun(); }
     catch (e) { alert(e.message); }
   };
   if ($("#runback")) $("#runback").onclick = async () => {
-    if (!confirm("Put back the list this run replaced?")) return;
+    if (!confirm("Undo the last run and put the list back as it was before it?")) return;
     try { await api("/api/run/restore", {}); RUNWAS = null; await refresh(); flash("The previous list is back."); } catch (e) { alert(e.message); }
   };
   if (st.running) pollRun();
@@ -650,7 +652,7 @@ function renderRows() {
   $("#rows").innerHTML = rows.length ? rows.map((l) => { const i = leads().indexOf(l), n = l.news || {};
     const sub = n.round ? `${esc(n.round.replace(/\b\w/g, (c) => c.toUpperCase()))}${n.amount ? " · " + esc(n.amount) : ""} · ${date(n.date)}` : "";
     return `<tr tabindex="0" data-i="${i}" class="${SEL === i ? "sel" : ""}">
-      <td class="co"><b>${esc(l.company)}</b><div class="sub">${esc(l.domain || "website not found")}</div><div class="faint">${sub}</div></td>
+      <td class="co"><b>${esc(l.company)}</b>${S.run.kept_previous && !l.carried_from ? ' <span class="pill good">new</span>' : ""}<div class="sub">${esc(l.domain || "website not found")}</div><div class="faint">${sub}</div></td>
       <td>${badge(l.verdict)}${l.flags?.length ? `<div class="faint">⚑ ${l.flags.length} flag${l.flags.length > 1 ? "s" : ""}</div>` : ""}${l.short_circuit ? `<div class="faint">${esc(l.short_circuit)}</div>` : ""}</td>
       <td class="scorecell">${scoreBar(l.score, l.verdict)}</td><td>${pocCell(l)}</td><td>${emailCell(l)}</td><td>${draftCell(l)}</td></tr>`; }).join("")
     : `<tr><td colspan="6" class="empty">No companies match this filter.</td></tr>`;

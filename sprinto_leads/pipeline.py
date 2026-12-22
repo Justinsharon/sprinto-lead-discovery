@@ -17,7 +17,7 @@ from .hunter import Hunter, enrich
 from .review import DraftBook, draft_pending
 from .llm import LLM
 from .research import research
-from .scoring import rank
+from .scoring import keep_previous, rank
 
 TRACE: list = []   # the research replay: every step of a run, in order, with its time and company
 
@@ -70,7 +70,7 @@ def study(t: dict, fetcher, llm, hunter) -> dict:
     return lead
 
 
-def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None = None,
+def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None = None, keep: bool = False,
         fetcher=None, llm=None, targets: list[dict] | None = None, extra: dict | None = None,
         hunter=None) -> Path:
     fetcher, llm = fetcher or Fetcher(), llm or LLM()
@@ -144,6 +144,9 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     if not (extra or {}).get("demo"):
         (out_dir / "runs").mkdir(exist_ok=True)
     path = out_dir / ("demo_leads.json" if (extra or {}).get("demo") else "leads.json")
+    if keep and path.exists() and not (extra or {}).get("demo"):
+        report = keep_previous(report, json.loads(path.read_text()))
+        log(f"kept {report['kept_previous']} companies from the earlier list")
     text = json.dumps(report, indent=1, default=str)
     if not leads and path.exists():   # a run that found nothing never replaces a list that has companies
         if json.loads(path.read_text()).get("leads"):

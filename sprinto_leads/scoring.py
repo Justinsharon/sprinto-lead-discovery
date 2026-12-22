@@ -86,6 +86,17 @@ def band(total: int) -> str:
     return "drop"
 
 
+def keep_previous(report: dict, prev: dict) -> dict:
+    """A new run adds to the list: its companies first (a company found again is replaced by the new
+    research), then every earlier company it did not find, marked with the run it came from."""
+    new = {l.get("domain") or l.get("company") for l in report.get("leads") or []}
+    old = [{**l, "carried_from": l.get("carried_from") or prev.get("generated_at")}
+           for l in prev.get("leads") or [] if (l.get("domain") or l.get("company")) not in new]
+    leads = (report.get("leads") or []) + old
+    rank(leads)
+    return {**report, "leads": leads, "kept_previous": len(old)}
+
+
 def rank(leads: list[dict]) -> None:
     leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
 

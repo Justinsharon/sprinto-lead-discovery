@@ -32,3 +32,19 @@ def test_recheck_rescores_flags_and_reranks_a_saved_run_once():
         assert [(l["company"], l["score"]["total"], l["verdict"]) for l in leads] == [
             ("B", 80, "qualify"), ("A", 75, "qualify"), ("D", 75, "review"), ("C", 60, "review")]
     assert leads[1]["flags"] == ["confirm certification: the site cites SOC 2"] and leads[0]["flags"] == []
+
+
+def test_a_new_run_adds_to_the_list_and_replaces_only_companies_found_again():
+    from sprinto_leads.scoring import keep_previous
+    prev = {"generated_at": "t0", "leads": [
+        {"company": "Old", "domain": "old.test", "verdict": "qualify", "score": {"total": 90}},
+        {"company": "Both", "domain": "both.test", "verdict": "review", "score": {"total": 40}}]}
+    new = {"generated_at": "t1", "leads": [
+        {"company": "Both", "domain": "both.test", "verdict": "qualify", "score": {"total": 80}},
+        {"company": "New", "domain": "new.test", "verdict": "review", "score": {"total": 60}}]}
+    out = keep_previous(new, prev)
+    assert [l["company"] for l in out["leads"]] == ["Old", "Both", "New"] and out["kept_previous"] == 1
+    assert out["leads"][0]["carried_from"] == "t0" and "carried_from" not in out["leads"][1]
+    assert out["leads"][1]["score"]["total"] == 80                       # the new research wins
+    again = keep_previous({"generated_at": "t2", "leads": []}, out)
+    assert {l["carried_from"] for l in again["leads"]} == {"t0", "t1"}   # each keeps the run it came from
