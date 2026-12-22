@@ -5,6 +5,7 @@ The agent still only drafts: anything it wants to send waits for the Growth Lead
 from datetime import datetime, timezone
 
 from .feedback import LOCK
+from .gmail import GmailError
 from .review import REPLY_STATUS
 
 
@@ -27,7 +28,12 @@ def check(gmail, reviewer, scheduler, log=print) -> dict:
     threads = [(lid, (d.get("sent") or {}).get("thread_id")) for lid, d in list(reviewer.book.data.items())
                if d.get("status") == "sent" and (d.get("sent") or {}).get("thread_id")]
     for lid, tid in threads:
-        msgs = gmail.thread(tid)
+        try:
+            msgs = gmail.thread(tid)
+        except GmailError as e:
+            if "answered 404" not in str(e):
+                raise
+            continue                   # sent from a mailbox connected earlier: must not stop the other threads
         with LOCK:
             d = reviewer.book.data[lid]
             seen = set(d.get("gmail_seen") or [])

@@ -246,3 +246,20 @@ def test_hubspot_keeps_one_contact_per_company_in_demo_mode(tmp_path, monkeypatc
         hub.sync(dom, lead, {"final": {"subject": "s", "body": "b"}, "sent": {"to": "info@demo.test", "at": "2026-12-21T10:00:00Z"}}, None)
     emails = sorted(v["email"] for v in f.objects.values() if v.get("email"))
     assert emails == ["ann@a.test", "bob@b.test"]
+
+
+def test_threads_from_an_earlier_mailbox_do_not_stop_the_others(tmp_path):
+    """After connecting a different Gmail account, the old account's threads answer 404."""
+    class NewMailbox(FakeGoogle):
+        def request(self, method, url, **kw):
+            if url.endswith("/threads/old"):
+                return Resp(404, {"error": {"message": "Requested entity was not found."}})
+            return super().request(method, url, **kw)
+
+    gm, g = connected(tmp_path, NewMailbox())
+    rv = setup_sent(tmp_path, gm)
+    old = {"status": "sent", "versions": [], "final": {}, "sent": {"to": "x@old.test", "thread_id": "old"}}
+    rv.book.data = {"old.test": old, **rv.book.data}          # the old thread is checked first
+    s = Scheduler(tmp_path, FakeLLM([{"kind": "interested", "note": "keen"}, offered_first]), calendar=FakeCal(slots()))
+    g.reply("t1", "mira@ledgerly.test", "Sounds good, when?")
+    assert inbox.check(gm, rv, s)["fed"] == 1
