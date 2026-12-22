@@ -47,6 +47,17 @@ def disagreement(action: str, before: dict, after: dict | None) -> float:
     return round(100 * edit_distance(a, b) / max(len(a), len(b)), 1)
 
 
+def only_typos(before: dict, after: dict) -> bool:
+    """True when every change is a small spelling, spacing or punctuation fix: nothing to learn a rule from."""
+    from difflib import SequenceMatcher
+    a, b = ([w for w in words(f"{d.get('subject', '')} {d.get('body', '')}") if w[0].isalnum()] for d in (before, after))
+    for tag, i, j, k, l in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        old, new = "".join(a[i:j]), "".join(b[k:l])
+        if tag != "equal" and (re.search(r"\d", old + new) or SequenceMatcher(None, old, new).ratio() < 0.8):
+            return False
+    return True
+
+
 def band(round_: str | None) -> str:
     r = (round_ or "").lower()
     if any(k in r for k in ("pre-seed", "seed", "angel")):
@@ -190,6 +201,8 @@ class Store:
                         l["support"] += 1
             self.save()
             return []
+        if rec["action"] == "edit" and not rec.get("reason") and only_typos(rec["before"], rec["after"]):
+            return []
         known = [{"id": l["id"], "rule": l["rule"]} for l in self.data["lessons"]]
         if rec["action"] == "reject":
             change = f"She REJECTED this draft. Reason: {rec.get('reason') or '(none given)'}\nDRAFT:\n{rec['before']['body']}"
@@ -200,7 +213,7 @@ class Store:
         prompt = (
             "The Growth Lead reviewed an outbound email draft. Work out what she consistently wants, as "
             "short general rules that would improve FUTURE drafts to OTHER companies (not facts about this "
-            "company). Ignore pure typo fixes.\n\n" + change +
+            "company). Learn only from what she changed or said: a phrase she left in is not a lesson. Ignore pure typo fixes.\n\n" + change +
             f"\n\nLessons already known: {json.dumps(known)}\n\n"
             'Return {"new": [{"rule": "imperative, under 20 words", "part": "subject|opening|body|pitch|ask|tone"}], '
             '"reinforced": ["<id of a known lesson this edit confirms>"]}. At most 3 new rules; none that repeat a known one.'

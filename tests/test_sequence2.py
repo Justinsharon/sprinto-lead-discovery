@@ -72,6 +72,12 @@ def slots(n=10):
     return [{"start": s["start"], "url": f"https://calendly.test/s{i}"} for i, s in enumerate(picked)]
 
 
+def office(days):
+    """`days` from now, late afternoon India time, moved to Monday when it lands on a weekend."""
+    t = (datetime.now(timezone.utc) + timedelta(days=days)).replace(hour=12, minute=20)      # 5:50 PM IST
+    return t + timedelta(days=max(0, 7 - t.weekday()) if t.weekday() > 4 else 0)
+
+
 def offered_first(prompt):
     start = json.loads(prompt.split("so far: ")[1].split("\n")[0])[0]["start"]
     return {"kind": "confirms", "slot": start, "note": "first one works"}
@@ -145,8 +151,8 @@ def test_auto_maybe_later_replies_without_times_and_follows_up_on_their_date(tmp
     v = s.reply("a6", "Busy with a launch, check back in February", LEAD, SENT)
     assert len(mail.sent) == 1 and s.llm.writes[0]["times"] == [] and later in s.llm.writes[0]["goal"]
     assert v["pending"]["kind"] == "await_reply" and v["follow_up_at"] == later
-    assert s.tick(datetime.now(timezone.utc) + timedelta(days=20)) == []          # silence doesn't count meanwhile
-    assert s.tick(datetime.now(timezone.utc) + timedelta(days=41)) == ["a6"]
+    assert s.tick(office(20)) == []          # silence doesn't count meanwhile
+    assert s.tick(office(41)) == ["a6"]
     v = s.view("a6")
     assert len(mail.sent) == 2 and len(v["times_proposed"]) == 3 and "check back" in s.llm.writes[-1]["goal"]
     assert not v["follow_up_at"]
@@ -155,13 +161,12 @@ def test_auto_maybe_later_replies_without_times_and_follows_up_on_their_date(tmp
 def test_auto_silence_gets_two_nudges_then_closes(tmp_path):
     s, mail, _, _ = auto(tmp_path, [{"kind": "interested"}])
     s.reply("a7", "yes, send times", LEAD, SENT)
-    t = datetime.now(timezone.utc)
-    assert s.tick(t + timedelta(days=1)) == []
+    assert s.tick(office(1)) == []
+    d = 0
     for n in (1, 2):
-        t += timedelta(days=7)
-        assert s.tick(t) == ["a7"] and s.view("a7")["nudges"] == n and len(mail.sent) == 1 + n
-    t += timedelta(days=7)
-    assert s.tick(t) == ["a7"] and len(mail.sent) == 3
+        d += 7
+        assert s.tick(office(d)) == ["a7"] and s.view("a7")["nudges"] == n and len(mail.sent) == 1 + n
+    assert s.tick(office(d + 7)) == ["a7"] and len(mail.sent) == 3
     v = s.view("a7")
     assert v["outcome"] == "no_response" and v["pending"] is None and s.crm()[0]["outcome"] == "no_response"
     offered = [x["start"] for x in v["times_proposed"]]
@@ -173,7 +178,7 @@ def test_auto_out_of_office_waits_for_their_return(tmp_path):
     s, mail, _, _ = auto(tmp_path, [{"kind": "out_of_office", "follow_up_date": back}])
     v = s.reply("a8", "I'm away until the 4th", LEAD, SENT)
     assert mail.sent == [] and v["pending"]["kind"] == "await_reply" and v["waiting_since"].startswith(back)
-    assert s.tick(datetime.now(timezone.utc) + timedelta(days=10)) == []
+    assert s.tick(office(10)) == []
 
 
 def test_auto_answers_from_the_facts_and_keeps_what_they_dont_cover_for_the_call(tmp_path):
@@ -183,7 +188,7 @@ def test_auto_answers_from_the_facts_and_keeps_what_they_dont_cover_for_the_call
     s, mail, booker, _ = auto(tmp_path / "b", [{"kind": "question", "questions": ["Do you do HITRUST?"]}, offered_first],
                               unanswered=["Do you do HITRUST?"])
     told = []
-    s.heads_up = lambda st, q: told.append(q)
+    s.heads_up = lambda st, why, q: told.append(q)
     v = s.reply("a10", "Do you do HITRUST?", LEAD, SENT)
     assert len(mail.sent) == 1 and v["pending"]["kind"] == "await_reply" and told == [["Do you do HITRUST?"]]
     v = s.reply("a10", "First one works. And HITRUST?")          # a question next to a yes doesn't lose the booking

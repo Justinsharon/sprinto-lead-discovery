@@ -139,8 +139,13 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
               f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} needs you.\n\nWhy: {reason}\n\n"
               f"Their latest reply:\n{(st.get('last_reply') or '')[:1500]}\n\nThe agent has not replied.")
 
-    def heads_up(st: dict, questions: list):
-        """The agent replied and kept a question for the call: she should have the answer ready."""
+    def heads_up(st: dict, why: str, questions: list):
+        """The agent replied, and she should know: a "maybe" that needs her judgment, or a question kept for the call."""
+        if why == "maybe":
+            return alert(f"{st.get('lead_id')}:maybe:{len(st.get('history') or [])}", f"Maybe: {st.get('company')}",
+                         f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} did not say yes or no.\n\nTheir reply:\n"
+                         f"{(st.get('last_reply') or '')[:1500]}\n\nThe agent thanked them, offered no times, and will check back on "
+                         f"{st.get('follow_up_at')}. Write to them yourself if you read it differently.")
         alert(f"{st.get('lead_id')}:call:{len(st.get('history') or [])}", f"For your call with {st.get('company')}",
               f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} asked something the knowledge pack doesn't "
               "cover:\n\n" + "\n".join(f"- {q}" for q in questions) +
@@ -205,7 +210,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     demo = cur["demo"]
     gmail = Gmail(data_dir)
     oauth_states: dict[str, float] = {}
-    check_lock = threading.Lock()
+    check_lock, send_lock = threading.Lock(), threading.Lock()
 
     def check_inbox() -> dict:
         """One pass of the reply watcher. Never two at once: the poller and a click can overlap."""
@@ -333,6 +338,15 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path == "/api/run":
                 return self._json(200, runner.status())
+            if self.path == "/api/pulse":      # changes when a file the page shows changes: cheap to ask every 2 seconds
+                stamp = []
+                for n in ("leads.json", "drafts.json", "feedback.json", "crm.json", "autopilot.json", "hubspot.json", "sequence2.sqlite", "sequence2.sqlite-wal"):
+                    try:
+                        st = (data_dir / n).stat()
+                        stamp.append(f"{st.st_mtime_ns}.{st.st_size}")
+                    except OSError:
+                        stamp.append("-")
+                return self._json(200, {"v": "|".join(stamp), "running": runner.status()["running"]})
             if self.path == "/api/companies.csv":    # every company ever found, from leads.sqlite
                 import csv
                 import io
@@ -436,14 +450,15 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 if self.path == "/api/gmail/send":
                     # sends only the approved text: the browser picks the address, never the words
                     lid = body.get("lead_id", "")
-                    m = reviewer.ready_to_send(lid, body.get("to") or "")
-                    if suppressed.has(m["to"], lid):
-                        raise PermissionError(f"{lid} asked not to be emailed")
-                    try:
-                        res = gmail.send(m["to"], m["subject"], m["body"])
-                    except GmailError as e:
-                        return self._json(502 if not isinstance(e, GmailAuth) else 401, {"error": str(e)})
-                    reviewer.mark_sent(lid, m["to"], gmail={**res, "subject": m["subject"]})
+                    with send_lock:      # two quick clicks: the second waits, finds it sent, and is refused
+                        m = reviewer.ready_to_send(lid, body.get("to") or "")
+                        if suppressed.has(m["to"], lid):
+                            raise PermissionError(f"{lid} asked not to be emailed")
+                        try:
+                            res = gmail.send(m["to"], m["subject"], m["body"])
+                        except GmailError as e:
+                            return self._json(502 if not isinstance(e, GmailAuth) else 401, {"error": str(e)})
+                        reviewer.mark_sent(lid, m["to"], gmail={**res, "subject": m["subject"]})
                     return self._json(200, {"ok": True})
                 if self.path == "/api/gmail/check":
                     try:

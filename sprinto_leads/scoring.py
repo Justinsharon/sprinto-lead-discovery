@@ -134,6 +134,27 @@ def repair_text(x):
     return x
 
 
+def size_fit(fields: dict) -> str:
+    """'within' 50-200, 'near' it, 'too small', 'too large', or 'unknown'. "30+ people" is a floor, not a size, so it
+    can rule a company out as too large but never as too small."""
+    n, quote = filled(fields, "headcount"), str((fields.get("headcount") or {}).get("quote") or "")
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        return "unknown"
+    (lo, hi), (near_lo, near_hi) = config.ICP_EMPLOYEES, config.ICP_EMPLOYEES_NEAR
+    if n > near_hi:
+        return "too large"
+    if n < near_lo:
+        return "unknown" if re.search(rf"\b{n}\s*\+|(over|more than|at least)\s+{n}\b", quote, re.I) else "too small"
+    return "within" if lo <= n <= hi else "near"
+
+
+def size_gate(fields: dict) -> str | None:
+    fit = size_fit(fields)
+    if fit not in ("too small", "too large"):
+        return None
+    return f"{fit}: about {filled(fields, 'headcount'):,} employees (we sell to {config.ICP_EMPLOYEES[0]}-{config.ICP_EMPLOYEES[1]})"
+
+
 def trust_center_flag(fields: dict, pages: list) -> str | None:
     """The company runs a trust center that was opened, but no certification could be read from it. A note for
     the reviewer only: it does not lower the score or hold the company back."""
@@ -157,6 +178,10 @@ def recheck_flags(lead: dict) -> None:
         others = [f for f in flags if "check by hand" in f and f != note or f.startswith(("B2B fit not confirmed", CITED_FLAG))]
         if note and not others and lead["verdict"] == "review":
             lead["verdict"] = band(lead["score"]["total"])
+        lead["size_fit"] = size_fit(lead.get("fields") or {})
+        size = size_gate(lead.get("fields") or {})
+        if size:
+            lead["verdict"], lead["short_circuit"] = "disqualified", size
     if "flags" in lead or flags:
         lead["flags"] = flags
 

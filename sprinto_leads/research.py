@@ -10,7 +10,7 @@ from .clean import clean_html, same_site
 from .evidence_map import PAGES, RUNGS
 from .extract import extract_fields
 from .llm import LLMError
-from .scoring import CITED_FLAG, band, cited_certs, decided, filled, held_certs, score, trust_center_flag
+from .scoring import CITED_FLAG, band, cited_certs, decided, filled, held_certs, score, size_fit, size_gate, trust_center_flag
 
 EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -182,7 +182,7 @@ def gates(fields: dict) -> str | None:
         return "already certified: " + ", ".join(c.get("name", "?") for c in held)
     if (fields.get("sells_to_business") or {}).get("value") is False:
         return "not B2B software: " + str(filled(fields, "buyer") or "consumer or non-software")
-    return None
+    return size_gate(fields)
 
 
 def finish(company, fields, rejected, pages, flags, tried, verdict, short=None, fetches=0, emails=()):
@@ -206,5 +206,5 @@ def finish(company, fields, rejected, pages, flags, tried, verdict, short=None, 
         if not stage_known:
             flags.append("stage not confirmed: ranked lower")
     return {**company, "fields": fields, "rejected": rejected, "pages": pages, "flags": flags,
-            "fetches_used": fetches, "score": s, "verdict": verdict, "short_circuit": short,
+            "fetches_used": fetches, "score": s, "size_fit": size_fit(fields), "verdict": verdict, "short_circuit": short,
             "site_emails": sorted({e.lower() for e in emails if e.lower().endswith("@" + company["domain"])})}

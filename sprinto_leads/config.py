@@ -60,6 +60,10 @@ FEEDS = {
 }
 MAX_FEED_PAGES = 40          # WordPress feeds page with ?paged=N; read back until the news window ends
 NEWS_WINDOW_DAYS = int(os.environ.get("LEADS_NEWS_WINDOW_DAYS", "30"))   # how far back to read news
+# Company size: 50 and 200 both count. Sizes on a website are rounded and often old, so just outside is accepted
+# too (45 or 220 people); clearly outside (29, 600) is not, whatever else fits.
+ICP_EMPLOYEES = (50, 200)
+ICP_EMPLOYEES_NEAR = (40, 250)
 FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
 MAX_ROUND_LOOKUPS = 80       # articles read to find a round the headline does not name
 ALLOWED_ROUNDS = {"series a", "series b", "series c"}
@@ -99,6 +103,7 @@ MEETING_MINUTES = int(os.environ.get("LEADS_MEETING_MINUTES", "30"))
 SILENCE_DAYS = int(os.environ.get("LEADS_SILENCE_DAYS", "3"))      # working days without a reply -> hand off
 MAX_ROUNDS = 3                 # counter-proposals / maybes before a human takes over
 SLOTS_TO_PROPOSE = 3
+SEND_RETRIES = 2                # send_email: a send Gmail clearly refused is tried again this many times, then skipped
 CALENDAR_RETRIES = 3           # check_calendar: transient failure -> retry 3 times, then escalate
 CALENDLY_URL = "https://api.calendly.com"
 CALENDLY_TOKEN = os.environ.get("CALENDLY_TOKEN", "").strip()      # personal access token; unset = working hours
@@ -112,7 +117,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
 PUBLIC_URL = (os.environ.get("LEADS_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
-GMAIL_POLL_SECONDS = max(5, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "10")))   # how often to look for replies
+GMAIL_POLL_SECONDS = max(2, int(os.environ.get("LEADS_GMAIL_POLL_SECONDS", "3")))   # how often to look for replies
 FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)

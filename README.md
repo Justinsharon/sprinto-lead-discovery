@@ -142,8 +142,8 @@ after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails
 happens once only, even after a restart.
 
 **Autopilot** (header switch; default from `LEADS_AUTOPILOT`, on) lets it send and book by itself. Off, or
-without Gmail, it stops before every reply and booking for you to approve, as before. The drawer shows the
-whole conversation; **Reset this test** clears a test thread, only for addresses listed in `LEADS_TEST_EMAILS`.
+without Gmail, it stops before every reply and booking for you to approve, as before. The Conversation tab shows the
+whole thread; **Reset this test** clears a test thread, only for addresses listed in `LEADS_TEST_EMAILS`.
 
 ## Send from Gmail and get replies in by themselves
 
@@ -197,16 +197,22 @@ to you, so the meetings also show under your own activities. Test conversations 
 deal name.
 
 
+### Find emails for leads already on the list
+
+`python -m sprinto_leads find-emails [domain ...]` asks Hunter.io for the contact's address, by default for every
+qualified lead without a verified one, at most 2 searches each. It skips leads already emailed. If Hunter only has a
+verified address for another decision-maker there, the contact changes and the email is written again for them.
+
 ### Run new research from the dashboard
 
-**Run new research** at the top of the page starts a real run on 3, 5 or 8 companies from the last 30 days of
+**Find new leads** at the top of the page starts a real run on 3, 5 or 10 companies from the last 30 days of
 funding news: the same `python -m sprinto_leads run` as in a shell, with each step shown as it prints and a
 clock. Companies, feeds, model calls and drafts are worked on in parallel (`LEADS_WORKERS`, default 8), so a
 run of 5 companies took about two minutes on the VM, half of it sorting a month of headlines. Sorted headlines
 are now banked in `headline_pool.json`, so later runs read and sort only new ones. Companies not on the list go first. One runs at a time, at most `LEADS_RUNS_PER_DAY` (default 8) a day, since each one
 spends Hunter.io searches and model credit. A run adds its companies to the list (a company found again gets
 the new research; the others keep the run they came from), and the page marks the new ones. The list as it was
-is kept in `runs/before-*.json`; **Undo the last run** puts it back. `python -m sprinto_leads keep-previous`
+is kept in `runs/before-*.json`; **More → Undo the last run** puts it back. `python -m sprinto_leads keep-previous`
 merges an earlier list back in once, for a run made before runs added to the list. A run that finds nothing, or whose model calls all fail, leaves the list as it was.
 
 ### Every company found: leads.sqlite
@@ -284,6 +290,14 @@ Each new draft gets at most 5 lessons, picked for that company:
 This is hybrid search in the structured plus keyword sense. It does not use semantic embeddings, because this deployment has no embedding API.
 
 Before/after examples are chosen the same way: same segment and rung first, then the most recent.
+
+## Evals
+
+`python -m sprinto_leads evals` runs 105 cases (`sprinto_leads/eval_cases.json`: input, expected behaviour, assertion,
+severity) against the real agent and writes [docs/EVALS.md](docs/EVALS.md). Calendar, Gmail and websites are stand-ins,
+so nothing is sent. It checks the steps taken as well as the answer, and exits 1 if a Critical case fails or did not run.
+`--code` runs the 31 cases that need no model (also part of pytest), `--failed` reruns only the failures on different
+data, `--case ID` runs one.
 
 ## Demo Day settings
 

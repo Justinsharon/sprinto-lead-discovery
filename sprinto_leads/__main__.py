@@ -8,6 +8,24 @@ from .pipeline import discover_only, run
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def evals(a) -> int:
+    """Run the evals; the exit code is 1 when a Critical case fails."""
+    import json
+    from . import evals as ev
+    from .llm import LLM
+    last = Path(a.data) / "evals.json"
+    previous = json.loads(last.read_text()) if last.exists() else None
+    rep = ev.run(None if a.only == "code" else LLM(), a.only or "", previous, names=a.case)
+    for s, n in rep["score"].items():
+        print(f"{s:<9} {n['passed']} of {n['total']}")
+    print("Critical all pass" if rep["ships"] else "NOT READY: a Critical case failed or did not run")
+    if a.only in (None, "failed") and not a.case:      # a full picture: keep it, and write the table
+        last.parent.mkdir(parents=True, exist_ok=True)
+        last.write_text(json.dumps(rep, indent=1))
+        (ROOT / "docs" / "EVALS.md").write_text(ev.markdown(rep), encoding="utf-8")
+    return 0 if rep["ships"] else 1
+
+
 def main():
     ap = argparse.ArgumentParser(prog="python -m sprinto_leads")
     ap.add_argument("--llm", choices=list(config.DEFAULT_MODELS),
@@ -35,6 +53,15 @@ def main():
     m.add_argument("--force", action="store_true", help="replace leads.json if there is one")
     sub.add_parser("db", help="save every run on disk into leads.sqlite and show what it holds").add_argument(
         "--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
+    fe = sub.add_parser("find-emails", help="look up the contact's email in Hunter.io for leads already on the list (at most 2 searches each)")
+    fe.add_argument("domains", nargs="*", help="websites, e.g. acme.com; default: every qualified lead without a verified email")
+    fe.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
+    e = sub.add_parser("evals", help="run the test table against the real agent and report by severity")
+    e.add_argument("--code", action="store_const", const="code", dest="only", help="only the cases that need no model")
+    e.add_argument("--failed", action="store_const", const="failed", dest="only", help="only last time's failures, on different test data")
+    e.add_argument("--fresh", action="store_const", const="fresh", dest="only", help="every case that has a second version, on that version")
+    e.add_argument("--case", action="append", default=[], help="one case by id (repeatable)")
+    e.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     a = ap.parse_args()
     if a.llm:
         config.set_provider(a.llm)
@@ -50,6 +77,11 @@ def main():
     elif a.cmd == "import-state":
         from .import_state import main as import_state
         import_state(a.url, Path(a.data), a.force)
+    elif a.cmd == "find-emails":
+        from .find_emails import main as find_emails
+        find_emails(Path(a.data), a.domains)
+    elif a.cmd == "evals":
+        raise SystemExit(evals(a))
     elif a.cmd == "discover":
         discover_only(Path(a.out), a.days)
     else:

@@ -32,7 +32,7 @@ QUOTE_START = re.compile(r"^(On .{5,200}(?:\n.{0,200})?wrote:|-{2,} ?Original Me
 
 
 class GmailError(Exception):
-    pass
+    refused = False      # True: Gmail answered no, so nothing went out and trying again cannot send twice
 
 
 class GmailAuth(GmailError):
@@ -174,7 +174,9 @@ class Gmail:
                 msg = r.json().get("error", {}).get("message", "")
             except ValueError:
                 msg = ""
-            raise GmailError(f"Gmail answered {r.status_code}{': ' + msg if msg else ''}")
+            e = GmailError(f"Gmail answered {r.status_code}{': ' + msg if msg else ''}")
+            e.refused = r.status_code < 500 or r.status_code == 503
+            raise e
         if r.status_code == 204 or getattr(r, "content", b"x") == b"":
             return {}                              # e.g. a deleted calendar event
         return r.json()
@@ -202,7 +204,10 @@ class Gmail:
                                     for p in re.split(r"\n\s*\n", body.strip())), subtype="html")
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
         sent = self._call("POST", "/messages/send", json={"raw": raw, **({"threadId": thread_id} if thread_id else {})})
-        head = self._get(f"/messages/{sent['id']}", format="metadata", metadataHeaders="Message-ID")
+        try:                                       # it is sent: failing to read it back must not look like a failed send
+            head = self._get(f"/messages/{sent['id']}", format="metadata", metadataHeaders="Message-ID")
+        except (GmailError, requests.RequestException):
+            head = {}
         mid = next((h["value"] for h in head.get("payload", {}).get("headers", []) if h["name"].lower() == "message-id"), None)
         return {"id": sent["id"], "thread_id": sent["threadId"], "message_id": mid, "from": frm}
 
