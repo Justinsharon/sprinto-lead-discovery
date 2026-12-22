@@ -63,7 +63,9 @@ class Fetcher:
         try:
             r = self.session.get(url, timeout=config.FETCH_TIMEOUT, allow_redirects=True, stream=True)
             raw = r.raw.read(config.MAX_PAGE_BYTES, decode_content=True)
-            html = raw.decode(r.encoding or "utf-8", errors="replace")
+            # with no charset in the header, requests assumes latin-1 and "Crédit" turns into "CrÃ©dit"
+            named = "charset" in r.headers.get("Content-Type", "").lower()
+            html = raw.decode((r.encoding if named else None) or "utf-8", errors="replace")
         except requests.RequestException as e:
             msg = str(e)
             reason = "network_blocked" if "403" in msg and "proxy" in msg.lower() else "network_error"

@@ -115,6 +115,23 @@ def rank(leads: list[dict]) -> None:
     leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
 
 
+def repair_text(x):
+    """Undo UTF-8 that an earlier version read as latin-1 ("CrÃ©dit" -> "Crédit") in a saved run."""
+    if isinstance(x, dict):
+        return {k: repair_text(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [repair_text(v) for v in x]
+    if isinstance(x, str) and re.search("[\u00c2-\u00f4][\u0080-\u00bf]", x):
+        # each broken run of characters by itself: the rest of the text may already be right
+        def fix(m):
+            try:
+                return m.group().encode("latin-1").decode("utf-8")
+            except UnicodeError:
+                return m.group()
+        return re.sub("[\u00c2-\u00df][\u0080-\u00bf]|[\u00e0-\u00ef][\u0080-\u00bf]{2}|[\u00f0-\u00f4][\u0080-\u00bf]{3}", fix, x)
+    return x
+
+
 def recheck_certs(leads: list[dict]) -> None:
     """Apply the cited-certification rule to a run saved before it existed: take back the gap points,
     re-band, flag and re-rank. Works on the loaded copy; nothing is fetched or written."""

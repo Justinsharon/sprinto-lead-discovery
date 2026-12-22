@@ -170,7 +170,7 @@ header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hove
 .research h2 { font-size: 20px; letter-spacing: -.015em; text-wrap: balance; }
 .research .hint { margin: 4px 0 0; } .research .hint b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .research .rctl { display: flex; gap: 8px; }
-.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.picks { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px; }
 .pick { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
 .pick .ptop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .pick h3 { margin: 0; font-size: 16px; font-weight: 650; } .pick .bar, .stage .bar { width: 100%; }
@@ -504,8 +504,10 @@ const earned = (l) => SIGNALS.map(([key, label, color]) => ({key, label, color, 
 const cutTo = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
 const proofLi = (x, cls = "") => `<li class="${cls}"><span class="pt">+${x.s.points}</span><div><div class="lb"><i style="background:${v(x.color)}"></i>${esc(x.label)}</div>
   <div class="q">${esc(cutTo(x.proof.val, 90))}${x.proof.quote && x.proof.quote !== x.proof.val ? ` “${esc(cutTo(x.proof.quote, 70))}”` : ""} ${x.proof.url ? link(/^https?:/.test(x.proof.url) ? x.proof.url : "https://" + x.proof.url, x.proof.page || "source") : ""}</div></div></li>`;
-// the latest run's own companies first: earlier ones kept in the list (carried_from) fill the rest
-const picks = () => { const ok = leads().filter((l) => reviewable(l) && l.contact && l.score); return [...ok.filter((l) => !l.carried_from), ...ok.filter((l) => l.carried_from)].slice(0, 3); };
+// the latest run's own companies first: earlier ones kept in the list (carried_from) come after
+const ranked = () => { const ok = leads().filter((l) => reviewable(l) && l.contact && l.score); return [...ok.filter((l) => !l.carried_from), ...ok.filter((l) => l.carried_from)]; };
+const picks = () => ranked().filter((l) => l.verdict === "qualify").slice(0, 3);   // the cards: qualified leads only
+const played = () => ranked().slice(0, 3);                                          // the replay: what the latest run found
 function whoHtml(l) {
   const e = l.email || {};
   return `<b>${esc(l.contact.name)}</b>, ${esc(l.contact.title)}<br>${e.address ? `<span class="email">${esc(e.address)}</span> <span class="pill ${e.verified ? "good" : "warn"}">${e.verified ? "verified" : esc(e.confidence || "unverified") + (e.confidence ? " confidence" : "")}</span>` : '<span class="faint">no email found</span>'}`;
@@ -520,7 +522,7 @@ function buildReplay() {
   cuts.forEach((cut) => steps.push({t: "cut", cut, ms: 650}));
   steps.push({t: "kept", ms: 1800});
   const out = leads().find((l) => l.verdict === "disqualified" && l.short_circuit);
-  [...picks(), ...(out ? [out] : [])].forEach((l, n) => {
+  [...played(), ...(out ? [out] : [])].forEach((l, n) => {
     const k = n ? 0.6 : 1, add = (t, ms, x = {}) => steps.push({t, l, ms: ms * k, ...x});   // first company slow, the rest faster
     const todo = l === out ? [] : earned(l), take = (pg) => { for (let i = 0; i < todo.length;) todo[i].proof.page === pg ? add("proof", 950, {x: todo.splice(i, 1)[0]}) : i++; };
     add("co", 1300); take("news");
@@ -541,7 +543,7 @@ function stageHtml(i) {
     return rail + `<div class="scene"><div><div class="big">${num(d.headlines)}</div><div class="sub">funding headlines read</div>
       ${kept ? `<div class="isnew" style="margin-top:22px"><div class="big">${num(d.passed_rubric1 ?? leads().length)}</div><div class="sub">are Series A–C and sell software to businesses</div></div>` : ""}</div>
       <div>${past.some((e) => e.t === "cut") ? "<h4 style=\"margin-top:0\">Dropped, with the reason</h4>" : ""}${past.filter((e) => e.t === "cut").map((e) => `<div class="cut ${isNew(e)}"><span>${esc(e.cut.headline)}</span><span>${esc(e.cut.rubric1_drop)}</span></div>`).join("")}
-      ${kept ? `<h4>Going to research</h4>${picks().map((l) => `<div class="cut isnew"><span>${esc(l.news?.headline || l.company)}</span><span>${esc(l.domain)}</span></div>`).join("")}` : ""}</div></div>`;
+      ${kept ? `<h4>Going to research</h4>${played().map((l) => `<div class="cut isnew"><span>${esc(l.news?.headline || l.company)}</span><span>${esc(l.domain)}</span></div>`).join("")}` : ""}</div></div>`;
   }
   const l = cur.l, mine = past.filter((e) => e.l === l), got = mine.filter((e) => e.t === "proof"), done = cur.t === "verdict", F = l.fields || {};
   const keys = new Set(got.map((e) => e.x.key)), sum = got.reduce((a, e) => a + e.x.s.points, 0);
@@ -562,7 +564,7 @@ function pickHtml(l) {
 }
 function renderResearch(force) {
   const box = $("#research"), P = picks(), r = S.run, playing = R.at >= 0;
-  if (!P.length) { box.style.display = "none"; return; }
+  if (!P.length && !played().length) { box.style.display = "none"; return; }
   const key = r.generated_at + P.map((l) => l.domain + (draftOf(l)?.status || "")).join();
   if (!force && (playing || key === R.key)) return;    // a background refresh must not restart the replay or move focus
   R.key = key; box.style.display = "";
@@ -570,10 +572,10 @@ function renderResearch(force) {
   const secs = Math.round(R.steps.reduce((a, e) => a + e.ms, 0) / 1000), claims = leads().reduce((a, l) => a + (l.rejected || []).length, 0);
   const reqs = (r.fetch_log || []).length, q = leads().filter((l) => l.verdict === "qualify").length;
   const ctl = playing ? `<button id="rpause">${R.timer ? "Pause" : "Resume"}</button><button id="rskip">Skip to results</button>` : `<button class="btn-primary" id="rplay">Play the research (${secs} s)</button>`;
-  box.innerHTML = `<div class="rhead"><div><h2>${playing ? "How the agent found these leads" : `Top ${P.length} leads, and the evidence for each`}</h2>
+  box.innerHTML = `<div class="rhead"><div><h2>${playing ? "How the agent found these leads" : P.length ? `Top ${P.length} qualified lead${P.length > 1 ? "s" : ""}, and the evidence for each` : "No qualified leads yet"}</h2>
       <p class="hint">${playing ? `Replay of the run saved on ${date(r.generated_at)}, sped up.`
         : `<b>${leads().length}</b> companies researched, <b>${q}</b> qualified.${reqs ? ` <b>${reqs.toLocaleString()}</b> page requests.` : ""} Scores come from facts on the company’s site and in the news.${claims ? ` <b>${claims}</b> model claims thrown out.` : ""}`}</p></div>
-      <div class="rctl">${ctl}</div></div><div id="rbody" class="${playing ? "stage" : "picks"}">${playing ? stageHtml(R.at) : P.map(pickHtml).join("")}</div>`;
+      <div class="rctl">${ctl}</div></div><div id="rbody" class="${playing ? "stage" : "picks"}" style="--n:${P.length || 1}">${playing ? stageHtml(R.at) : P.map(pickHtml).join("") || `<p class="hint">No company scores 70 or more. The ones that need a human look are in the table below.</p>`}</div>`;
   if ($("#rplay")) $("#rplay").onclick = () => { R.at = 0; tick(); renderResearch(true); $("#rpause").focus(); $("#research").scrollIntoView({block: "start"}); };
   if ($("#rskip")) $("#rskip").onclick = endReplay;
   if ($("#rpause")) $("#rpause").onclick = (e) => { if (R.timer) { clearTimeout(R.timer); R.timer = null; } else tick(); e.target.textContent = R.timer ? "Pause" : "Resume"; };
@@ -611,7 +613,7 @@ function renderRunner() {
   } else {
     const done = st.finished_at && RUNWAS !== null;
     head = `<div><h2>Find new leads now</h2><p class="hint">${done && !failed
-        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.filter((l) => !l.found_again).length}</b> new companies${fresh.some((l) => l.found_again) ? ` and <b>${fresh.filter((l) => l.found_again).length}</b> refreshed` : ""}, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
+        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.filter((l) => !l.found_again).length}</b> new companies${fresh.some((l) => l.found_again) ? ` and <b>${fresh.filter((l) => l.found_again).length}</b> refreshed` : ""}, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${played().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
         : failed ? `<span style="color:var(--critical-text)">The run stopped</span> after ${st.elapsed_s}s: ${esc(lines.at(-1) || "no output")}. The list below is unchanged.`
         : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. The first run of the day takes longest: later ones read only new headlines. ${st.left_today} of ${st.per_day} runs left today.`}
         ${S.db?.companies ? `<br><span class="faint">Database: <b>${S.db.companies}</b> companies from <b>${S.db.runs}</b> runs, ${S.db.with_email} with an email. <a href="/api/companies.csv" download>Download all (CSV)</a></span>` : ""}</p></div>

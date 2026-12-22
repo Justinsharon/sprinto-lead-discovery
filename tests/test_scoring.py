@@ -48,3 +48,9 @@ def test_a_new_run_adds_to_the_list_and_replaces_only_companies_found_again():
     assert out["leads"][1]["score"]["total"] == 80                       # the new research wins
     again = keep_previous({"generated_at": "t2", "leads": []}, out)
     assert {l["carried_from"] for l in again["leads"]} == {"t0", "t1"}   # each keeps the run it came from
+
+
+def test_text_read_with_the_wrong_encoding_is_repaired_and_good_text_is_left_alone():
+    from sprinto_leads.scoring import repair_text
+    broken = "Crédit €80M".encode().decode("latin-1")
+    assert repair_text({"q": [broken, "déjà Crédit", 5, None]}) == {"q": ["Crédit €80M", "déjà Crédit", 5, None]}
