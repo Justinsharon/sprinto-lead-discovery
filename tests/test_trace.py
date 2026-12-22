@@ -52,3 +52,20 @@ def test_companies_are_researched_at_once_and_keep_their_order(tmp_path, monkeyp
     path = pipeline.run(tmp_path, 6, 7, fetcher=F(), llm=L(), hunter=H(), targets=targets)
     assert time.time() - start < 1.2 and len(set(seen)) > 1                  # not 6 x 0.3 s in turn
     assert [l["company"] for l in json.loads(path.read_text())["leads"]] == [f"C{i}" for i in range(6)]
+
+
+def test_a_run_that_finds_nothing_keeps_the_leads_it_had(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "draft_pending", lambda *a, **k: 0)
+    (tmp_path / "leads.json").write_text(json.dumps({"leads": [{"company": "Kept"}]}))
+    pipeline.run(tmp_path, 5, 7, fetcher=F(), llm=L(), hunter=H(), targets=[])
+    assert json.loads((tmp_path / "leads.json").read_text())["leads"] == [{"company": "Kept"}]
+    assert list((tmp_path / "runs").glob("*.json"))
+
+
+def test_a_run_whose_model_calls_all_fail_writes_nothing(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setattr(pipeline, "read_feeds", lambda f, d: [{"headline": "X raises", "summary": "", "date": None}])
+    monkeypatch.setattr(pipeline, "triage", lambda items, llm: [])
+    with pytest.raises(SystemExit):
+        pipeline.run(tmp_path, 5, 7, fetcher=F(), llm=L(), hunter=H())
+    assert not (tmp_path / "leads.json").exists()

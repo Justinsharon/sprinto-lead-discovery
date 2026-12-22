@@ -96,6 +96,9 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days", "discover",
             feeds=sorted({i.get("feed") or i.get("source") or "" for i in fresh}))
         rows = triage(items, llm)
+        if items and not rows:
+            raise SystemExit("the model answered none of the headline batches (see the errors above: check "
+                             "ANTHROPIC_API_KEY). Nothing written: the dashboard keeps the leads it has.")
         n = fill_rounds(rows, fetcher, llm)
         if n:
             log(f"rubric 1: round read from the funding article for {n} headlines that did not name it", "rubric1")
@@ -142,6 +145,11 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         (out_dir / "runs").mkdir(exist_ok=True)
     path = out_dir / ("demo_leads.json" if (extra or {}).get("demo") else "leads.json")
     text = json.dumps(report, indent=1, default=str)
+    if not leads and path.exists():   # a run that found nothing never replaces a list that has companies
+        if json.loads(path.read_text()).get("leads"):
+            (out_dir / "runs" / f"{started:%Y%m%d-%H%M%S}.json").write_text(text)
+            log(f"no companies found: {path} left as it was (this run is in runs/)")
+            return path
     tmp = path.with_suffix(".tmp")
     tmp.write_text(text)
     os.replace(tmp, path)   # atomic: a running dashboard never reads a half-written file
