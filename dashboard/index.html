@@ -634,7 +634,7 @@ async function refresh() {
 }
 /* a tiny check every second; the data reloads only when something changed */
 async function pulse() {
-  try { if (!document.hidden) { const p = (await (await fetch("/api/pulse")).json()).v; if (S && PULSE && p !== PULSE && !S.runner?.running) await refresh(); PULSE = p; } } catch { /* next time */ }
+  try { if (!document.hidden) { const p = (await (await fetch("/api/pulse")).json()).v; if (S && PULSE && p !== PULSE) await refresh(); PULSE = p; } } catch { /* next time */ }
   setTimeout(pulse, 1000);
 }
 function pick(id) {
