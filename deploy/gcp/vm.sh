@@ -19,6 +19,8 @@ echo "code: $(git -C "$APP" log -1 --format='%h %s')"
 
 # the data copied from Render, if it was downloaded to /opt/sprinto/export.tgz and the disk is still empty
 if [ -f /opt/sprinto/export.tgz ] && [ ! -f "$DATA/leads.json" ]; then
+  docker rm -f sprinto-app >/dev/null 2>&1 || true          # nothing may write while the data is replaced
+  rm -f "$DATA"/sequence2.sqlite-wal "$DATA"/sequence2.sqlite-shm   # a stale journal would damage the copy
   tar -xzf /opt/sprinto/export.tgz -C "$DATA" --no-same-owner
   echo "data restored: $(find "$DATA" -type f | wc -l) files"
 fi
