@@ -27,7 +27,13 @@ NOT_COMPANY_HOSTS = ("twitter.com", "x.com", "linkedin.com", "facebook.com", "cr
                      "google.com", "wikipedia.org", "bloomberg.com", "reuters.com", "wsj.com")
 
 
-def read_feeds(fetcher, days: int) -> list[dict]:
+def headline_key(text: str) -> str:
+    return re.sub(r"\W+", " ", (text or "").lower()).strip()
+
+
+def read_feeds(fetcher, days: int, known: frozenset | set = frozenset()) -> list[dict]:
+    """`known`: headlines an earlier run already banked for this window. A page that holds only those
+    ends the feed, so a second run reads a page or two instead of a month."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     def one(feed_url):          # each feed's pages in turn; the feeds at once
         feed, url, got = *feed_url, []
@@ -35,6 +41,8 @@ def read_feeds(fetcher, days: int) -> list[dict]:
             page_items = _feed_page(fetcher, url if n == 1 else f"{url}?paged={n}")
             got.append(page_items)
             if not page_items or not any(_in_window(it, since) for it in page_items):
+                break
+            if known and all(headline_key(squash(it.findtext("title") or "")) in known for it in page_items):
                 break
         return feed, got
     items, seen = [], set()
@@ -96,6 +104,29 @@ def update_pool(pool_path, fresh: list[dict], days: int) -> list[dict]:
     return pool
 
 
+TRIAGE_KEYS = ("is_funding_round", "company", "round", "amount", "b2b_software", "what", "round_source", "round_looked")
+
+
+def save_triage(pool_path, items: list[dict], rows: list[dict]):
+    """Bank what the model said about each headline next to it, so no later run asks again."""
+    import json
+    said = {headline_key(r["headline"]): {k: r[k] for k in TRIAGE_KEYS if k in r} for r in rows}
+    for it in items:
+        if headline_key(it["headline"]) in said:
+            it["triage"] = said[headline_key(it["headline"])]
+    tmp = pool_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, indent=1))
+    tmp.replace(pool_path)
+
+
+def unlisted_first(kept: list[dict], listed: list[dict]) -> list[dict]:
+    """Companies not on the list yet go first; the rest follow, newest news first, to be refreshed. One
+    listed with no website, or with a news site's, was never really researched, so it counts as not listed."""
+    name = lambda c: re.sub(r"[^a-z0-9]", "", (c or "").lower())
+    done = {name(l.get("company")) for l in listed if l.get("domain") and l["domain"] not in config.PUBLISHERS}
+    return sorted(kept, key=lambda r: name(r.get("company")) in done)     # stable: keeps the date order
+
+
 def triage(items: list[dict], llm) -> list[dict]:
     with ThreadPoolExecutor(config.WORKERS) as ex:
         return [r for rows in ex.map(lambda i: _triage_batch(items, i, llm), range(0, len(items), 40)) for r in rows]
@@ -138,7 +169,7 @@ def _triage_batch(items: list[dict], i: int, llm) -> list[dict]:
 def fill_rounds(rows: list[dict], fetcher, llm) -> int:
     """Headlines often say only "raises $90M". For funding rows whose round is unknown, read the
     article (the start is enough) and let the model name the round and judge B2B from the text."""
-    todo = [r for r in rows if r.get("is_funding_round") and r.get("company") and r.get("b2b_software") is not False
+    todo = [r for r in rows if not r.get("round_looked") and r.get("is_funding_round") and r.get("company") and r.get("b2b_software") is not False
             and str(r.get("round") or "unknown").lower() in ("unknown", "other", "")][:config.MAX_ROUND_LOOKUPS]
     with ThreadPoolExecutor(config.WORKERS) as ex:
         return sum(ex.map(lambda r: _fill_round(r, fetcher, llm), todo))
@@ -147,6 +178,7 @@ def fill_rounds(rows: list[dict], fetcher, llm) -> int:
 def _fill_round(r: dict, fetcher, llm) -> int:
     page = fetcher.get(r["url"]) if r.get("url") else None
     if not page or not page.ok:
+        r["round_looked"] = not page or page.reason != "network_error"    # a refusal stays; an outage is retried
         return 0
     text = clean_html(page.html, r["url"]).text[:4000]
     try:
@@ -160,6 +192,7 @@ def _fill_round(r: dict, fetcher, llm) -> int:
         return 0
     if not isinstance(res, dict):
         return 0
+    r["round_looked"] = True
     rnd = str(res.get("round") or "unknown").lower()
     if rnd != "unknown":
         r["round"], r["round_source"] = rnd, "funding article"

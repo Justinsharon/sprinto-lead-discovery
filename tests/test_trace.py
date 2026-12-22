@@ -64,7 +64,7 @@ def test_a_run_that_finds_nothing_keeps_the_leads_it_had(tmp_path, monkeypatch):
 
 def test_a_run_whose_model_calls_all_fail_writes_nothing(tmp_path, monkeypatch):
     import pytest
-    monkeypatch.setattr(pipeline, "read_feeds", lambda f, d: [{"headline": "X raises", "summary": "", "date": None}])
+    monkeypatch.setattr(pipeline, "read_feeds", lambda f, d, known=(): [{"headline": "X raises", "summary": "", "date": None}])
     monkeypatch.setattr(pipeline, "triage", lambda items, llm: [])
     with pytest.raises(SystemExit):
         pipeline.run(tmp_path, 5, 7, fetcher=F(), llm=L(), hunter=H())

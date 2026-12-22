@@ -611,9 +611,9 @@ function renderRunner() {
   } else {
     const done = st.finished_at && RUNWAS !== null;
     head = `<div><h2>Find new leads now</h2><p class="hint">${done && !failed
-        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.length}</b> new companies, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
+        ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.filter((l) => !l.found_again).length}</b> new companies${fresh.some((l) => l.found_again) ? ` and <b>${fresh.filter((l) => l.found_again).length}</b> refreshed` : ""}, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
         : failed ? `<span style="color:var(--critical-text)">The run stopped</span> after ${st.elapsed_s}s: ${esc(lines.at(-1) || "no output")}. The list below is unchanged.`
-        : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. About two minutes for 5 companies. ${st.left_today} of ${st.per_day} runs left today.`}
+        : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. The first run of the day takes longest: later ones read only new headlines. ${st.left_today} of ${st.per_day} runs left today.`}
         ${S.db?.companies ? `<br><span class="faint">Database: <b>${S.db.companies}</b> companies from <b>${S.db.runs}</b> runs, ${S.db.with_email} with an email. <a href="/api/companies.csv" download>Download all (CSV)</a></span>` : ""}</p></div>
       <div class="rctl"><label for="runn" class="faint">Companies</label><select id="runn">${[3, 5, 8].map((n) => `<option ${n === RUNN ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn-primary" id="runstart" ${st.left_today ? "" : "disabled"}>Run new research</button>
@@ -653,7 +653,7 @@ function renderRows() {
   $("#rows").innerHTML = rows.length ? rows.map((l) => { const i = leads().indexOf(l), n = l.news || {};
     const sub = n.round ? `${esc(n.round.replace(/\b\w/g, (c) => c.toUpperCase()))}${n.amount ? " · " + esc(n.amount) : ""} · ${date(n.date)}` : "";
     return `<tr tabindex="0" data-i="${i}" class="${SEL === i ? "sel" : ""}">
-      <td class="co"><b>${esc(l.company)}</b>${S.run.kept_previous && !l.carried_from ? ' <span class="pill good">new</span>' : ""}<div class="sub">${esc(l.domain || "website not found")}</div><div class="faint">${sub}</div></td>
+      <td class="co"><b>${esc(l.company)}</b>${S.run.kept_previous && !l.carried_from ? ` <span class="pill good">${l.found_again ? "updated" : "new"}</span>` : ""}<div class="sub">${esc(l.domain || "website not found")}</div><div class="faint">${sub}</div></td>
       <td>${badge(l.verdict)}${l.flags?.length ? `<div class="faint">⚑ ${l.flags.length} flag${l.flags.length > 1 ? "s" : ""}</div>` : ""}${l.short_circuit ? `<div class="faint">${esc(l.short_circuit)}</div>` : ""}</td>
       <td class="scorecell">${scoreBar(l.score, l.verdict)}</td><td>${pocCell(l)}</td><td>${emailCell(l)}</td><td>${draftCell(l)}</td></tr>`; }).join("")
     : `<tr><td colspan="6" class="empty">No companies match this filter.</td></tr>`;

@@ -9,7 +9,8 @@ from pathlib import Path
 
 from . import config
 from .contacts import find_contact
-from .discovery import fill_rounds, read_feeds, registrable, resolve, rubric1, triage, update_pool
+from .discovery import (fill_rounds, headline_key, read_feeds, registrable, resolve, rubric1, save_triage, triage,
+                        unlisted_first, update_pool)
 from .evidence_map import ROWS
 from .fetch import Fetcher, working_on
 from .feedback import Store
@@ -91,18 +92,31 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
                             "domain_source": "given in the input list", "news": {}, "article_text": ""})
         rubric1_dropped = []
     else:
-        fresh = read_feeds(fetcher, days)
-        items = update_pool(out_dir / "headline_pool.json", fresh, days)
-        log(f"feeds: {len(fresh)} new headlines; pool holds {len(items)} from the last {days} days", "discover",
+        pool_path, read_path = out_dir / "headline_pool.json", out_dir / "feeds_read.json"
+        try:        # headlines banked by an earlier run that read at least this far back
+            covered = json.loads(read_path.read_text())["days"] >= days
+            known = {headline_key(p["headline"]) for p in json.loads(pool_path.read_text())} if covered else set()
+        except (OSError, ValueError, KeyError, TypeError):
+            known = set()
+        fresh = read_feeds(fetcher, days, known)
+        items = update_pool(pool_path, fresh, days)
+        new = [i for i in items if not i.get("triage")]
+        log(f"feeds: {len(new)} new headlines; pool holds {len(items)} from the last {days} days", "discover",
             feeds=sorted({i.get("feed") or i.get("source") or "" for i in fresh}))
-        rows = triage(items, llm)
+        rows = [{**{k: v for k, v in i.items() if k != "triage"}, **i["triage"]} for i in items if i.get("triage")]
+        rows += triage(new, llm)
         if items and not rows:
             raise SystemExit("the model answered none of the headline batches (see the errors above: check "
                              "ANTHROPIC_API_KEY). Nothing written: the dashboard keeps the leads it has.")
         n = fill_rounds(rows, fetcher, llm)
         if n:
             log(f"rubric 1: round read from the funding article for {n} headlines that did not name it", "rubric1")
+        save_triage(pool_path, items, rows)
+        if fresh:
+            read_path.write_text(json.dumps({"days": days}))
         kept, rubric1_dropped = rubric1(rows)
+        if keep and (out_dir / "leads.json").exists():
+            kept = unlisted_first(kept, json.loads((out_dir / "leads.json").read_text()).get("leads") or [])
         log(f"rubric 1: {len(kept)} Series A-C B2B software companies, {len(rubric1_dropped)} headlines dropped", "rubric1",
             kept=[r.get("company") for r in kept][:50])
         discovery.update(headlines=len(items), passed_rubric1=len(kept))
@@ -115,7 +129,7 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
         with ThreadPoolExecutor(config.WORKERS) as ex:
             targets = list(ex.map(find_site, kept[:max_companies]))
 
-    with ThreadPoolExecutor(config.WORKERS) as ex:     # the companies at once: a run takes about a minute
+    with ThreadPoolExecutor(config.WORKERS) as ex:     # the companies at once: the slowest sets the time
         leads = list(ex.map(lambda t: study(t, fetcher, llm, hunter), targets[:max_companies]))
 
     rank(leads)

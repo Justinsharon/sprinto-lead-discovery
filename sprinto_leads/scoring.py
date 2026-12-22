@@ -96,9 +96,16 @@ def lead_key(lead: dict) -> str:
 def keep_previous(report: dict, prev: dict) -> dict:
     """A new run adds to the list: its companies first (a company found again is replaced by the new
     research), then every earlier company it did not find, marked with the run it came from."""
-    new = {lead_key(l) for l in report.get("leads") or []}
+    # a refresh that failed (site or model down) must not replace research that worked
+    good = {lead_key(l) for l in prev.get("leads") or [] if l.get("verdict") != "unresolved"}
+    report = {**report, "leads": [l for l in report.get("leads") or [] if l.get("verdict") != "unresolved" or lead_key(l) not in good]}
+    new = {lead_key(l) for l in report["leads"]}
     old = [{**l, "carried_from": l.get("carried_from") or prev.get("generated_at")}
            for l in prev.get("leads") or [] if lead_key(l) not in new]
+    before = {lead_key(l) for l in prev.get("leads") or []}
+    for l in report.get("leads") or []:
+        if lead_key(l) in before:
+            l["found_again"] = True            # on the list already: refreshed, not new
     leads = (report.get("leads") or []) + old
     rank(leads)
     return {**report, "leads": leads, "kept_previous": len(old)}
