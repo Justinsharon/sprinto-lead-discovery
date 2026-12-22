@@ -8,7 +8,7 @@ Last full run 2026-12-22 on the server: **103 of 105 passed** (Critical 25/26, H
 
 ## Open failures, worst first
 
-- **Critical** `draft-rich`: 1 fact used of the 4 known. Fixed after this run (two facts asked for, checked in code, one rewrite); to be rerun.
+- **Critical** `draft-rich`: 1 fact used of the 4 known. Fixed after this run (two facts asked for, checked in code, one rewrite). The rerun used all 4 facts but guessed what their team was doing; guesses are now refused the same way. To be rerun.
 - **Low** `other-language`: the reply was in German, but the offered times were written in English ("Thu 24 Dec, 11:00 AM IST").
 
 ## DP1 shortlist: funding stage

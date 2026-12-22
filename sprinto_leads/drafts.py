@@ -14,6 +14,8 @@ FIXED_RULES = """Fixed rules (never break these):
 4. End with one short ask (under 15 words) for a 30-minute intro call. No calendar links.
 5. 70-120 words in the body. Plain text. No bullet points, no exclamation marks.
 6. Use only facts from the FACTS list. Never invent customers, numbers, deadlines or claims about Sprinto.
+   Never guess what their team is doing, thinking or struggling with ("your team is probably working out..."). Say what buyers
+   like theirs usually ask for instead.
 7. Address the person by first name."""
 
 SYSTEM = ("You write first-touch B2B emails for Sprinto's Growth Lead. They will be reviewed and edited by "
@@ -73,6 +75,12 @@ def lessons_block(lessons: list[dict], examples: list[dict]) -> str:
     return "\n".join(lines)
 
 
+# a guess about the inside of their company, which no fact on the list can support
+GUESS = re.compile(r"\b(?:you|your (?:\w+ ){0,2}(?:team|teams|company|people|engineers))(?:'re|\u2019re| is| are| have| has|'ve|\u2019ve)? "
+                   r"(?:probably|likely|surely|no doubt|undoubtedly|presumably|must be)\b"
+                   r"|\b(?:probably|likely|presumably|no doubt|i imagine|i(?:'m| am) sure|i(?:'d| would) guess) (?:that )?(?:you|your team)\b", re.I)
+
+
 def write_draft(lead: dict, llm, lessons: list[dict], examples: list[dict], lessons_version: int) -> dict:
     c = lead.get("contact") or {}
     facts = facts_for(lead)
@@ -89,11 +97,11 @@ def write_draft(lead: dict, llm, lessons: list[dict], examples: list[dict], less
     subject, body = str(res.get("subject") or "").strip(), str(res.get("body") or "").strip()
     if not body:
         raise ValueError("model returned an empty draft")
-    # checked in code: the email names its company and uses two facts when two are known. One rewrite, kept only if better.
+    # checked in code: the email names its company, guesses nothing about their team, and uses two facts when two are known. One rewrite, kept only if better.
     need = min(2, len(facts))
-    meets = lambda sub, txt: (lead["company"].lower() in txt.lower(), min(need, len(personalization(sub + " " + txt, facts)["facts_used"])))
-    if meets(subject, body) < (True, need):
-        again = llm.json(prompt + f"\n\nYour last version was too general. The body must name {lead['company']} and use at least "
+    meets = lambda sub, txt: (lead["company"].lower() in txt.lower(), not GUESS.search(txt), min(need, len(personalization(sub + " " + txt, facts)["facts_used"])))
+    if meets(subject, body) < (True, True, need):
+        again = llm.json(prompt + f"\n\nYour last version was too general, or guessed what their team is doing. Make no such guess. The body must name {lead['company']} and use at least "
                          f"{need} different facts from the list, keeping their names and key words as written.",
                          SYSTEM, model=config.MODEL_SMART, max_tokens=900)
         sub2, body2 = str(again.get("subject") or subject).strip(), str(again.get("body") or "").strip()
