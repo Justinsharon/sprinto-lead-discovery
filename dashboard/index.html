@@ -161,7 +161,6 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .cal { font-size: 12.5px; color: var(--text-secondary); margin-top: 10px; }
 
 /* ---- research replay ---- */
-html { scroll-padding-top: 110px; }
 header { flex-wrap: wrap; row-gap: 8px; }
 header nav { flex-basis: 100%; display: flex; gap: 18px; font-size: 13px; }
 header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hover { color: var(--text-primary); }
@@ -180,7 +179,7 @@ header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hove
 .proofs li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .proofs .pt { font-weight: 650; font-variant-numeric: tabular-nums; }
 .proofs .lb { display: flex; align-items: center; gap: 6px; font-weight: 550; } .proofs .lb i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-.proofs .q { color: var(--text-secondary); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.proofs .q { color: var(--text-secondary); overflow-wrap: anywhere; }
 .pick .who { margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .pick .who + button { margin-top: 10px; }
 .stage { min-height: 460px; }
@@ -369,6 +368,7 @@ function renderTiles() {
   const withEmail = L.filter((l) => reviewable(l) && l.contact && l.email?.address);
   const verified = withEmail.filter((l) => l.email.verified).length;
   const pending = Object.values(S.drafts).filter((x) => x.status === "pending").length;
+  const sentN = Object.values(S.drafts).filter((x) => x.status === "sent").length;
   const first = recs.slice(0, 2), last = recs.slice(-2);
   const avg = (a) => a.length ? Math.round(a.reduce((s, r) => s + r.disagreement, 0) / a.length) : null;
   const trend = recs.length >= 3 ? `first ${avg(first)}% → last ${avg(last)}%` : "review a few drafts";
@@ -377,7 +377,7 @@ function renderTiles() {
     ["Shortlisted", L.length, `${d.passed_rubric1 ?? L.length} passed Rubric 1`],
     ["Qualified / review", `${n(["qualify"])} / ${n(["review"])}`, `${n(["drop", "disqualified"])} out · ${n(["unresolved"])} need a human`],
     ["POC + email", withEmail.length, `${verified} verified by Hunter.io`],
-    ["Drafts", Object.keys(S.drafts).length, `${pending} waiting for you · none sent`],
+    ["Drafts", Object.keys(S.drafts).length, `${pending} waiting for you · ${sentN} sent`],
     ["Disagreement", recs.length ? `${recs[recs.length - 1].disagreement}%` : "—", trend],
   ].map(([k, val, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${s}</div></div>`).join("");
 }
@@ -469,7 +469,7 @@ const host = (u) => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(
 /* the fact on the page that earned a signal: same tests as scoring.py */
 function proofOf(l, key) {
   const F = l.fields || {}, n = l.news || {}, has = (k) => { const x = F[k]?.value; return Array.isArray(x) ? x.length : x; };
-  const of = (k) => ({val: fmtVal(F[k].value), quote: F[k].quote, url: F[k].url, page: F[k].page});
+  const of = (k) => ({val: Array.isArray(F[k].value) && F[k].value.length > 4 ? `${fmtVal(F[k].value.slice(0, 4))} and ${F[k].value.length - 4} more` : fmtVal(F[k].value), quote: F[k].quote, url: F[k].url, page: F[k].page});
   if (key === "cert_gap") {
     if (has("certifications")) return of("certifications");
     const read = (l.pages || []).some((p) => p.type === "trust" && p.ok);
@@ -485,8 +485,9 @@ function proofOf(l, key) {
 }
 const earned = (l) => SIGNALS.map(([key, label, color]) => ({key, label, color, s: (l.score?.signals || []).find((x) => x.key === key)}))
   .filter((x) => x.s?.earned).map((x) => ({...x, proof: proofOf(l, x.key) || {}})).sort((a, b) => b.s.points - a.s.points);
+const cutTo = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
 const proofLi = (x, cls = "") => `<li class="${cls}"><span class="pt">+${x.s.points}</span><div><div class="lb"><i style="background:${v(x.color)}"></i>${esc(x.label)}</div>
-  <div class="q">${esc(x.proof.val || "")}${x.proof.quote && x.proof.quote !== x.proof.val ? ` “${esc(x.proof.quote)}”` : ""} ${x.proof.url ? link(/^https?:/.test(x.proof.url) ? x.proof.url : "https://" + x.proof.url, x.proof.page || "source") : ""}</div></div></li>`;
+  <div class="q">${esc(cutTo(x.proof.val, 90))}${x.proof.quote && x.proof.quote !== x.proof.val ? ` “${esc(cutTo(x.proof.quote, 70))}”` : ""} ${x.proof.url ? link(/^https?:/.test(x.proof.url) ? x.proof.url : "https://" + x.proof.url, x.proof.page || "source") : ""}</div></div></li>`;
 const picks = () => leads().filter((l) => reviewable(l) && l.contact && l.score).slice(0, 3);
 function whoHtml(l) {
   const e = l.email || {};
@@ -495,7 +496,8 @@ function whoHtml(l) {
 function buildReplay() {
   const steps = [{t: "news", ms: 2200}], cuts = [], seen = new Set();
   for (const r of S.run.rubric1_dropped || []) {     // one headline per reason first, so the cut reads as a rule
-    if (r.headline && !seen.has(r.rubric1_drop)) { seen.add(r.rubric1_drop); cuts.push(r); }
+    const why = r.rubric1_drop || "";
+    if (r.headline && why && !/\((unknown|other)\)/.test(why) && !seen.has(why)) { seen.add(why); cuts.push(r); }
     if (cuts.length === 4) break;
   }
   cuts.forEach((cut) => steps.push({t: "cut", cut, ms: 650}));
@@ -825,7 +827,8 @@ function render() {
   $("#legend").innerHTML = SIGNALS.map(([, label, c]) => `<span><i style="background:${v(c)}"></i>${label}</span>`).join("") + `<span><i style="background:var(--track)"></i>not earned</span><span class="faint">ticks at 40 and 70</span>`;
   const w = S.worker || {};
   $("#worker").textContent = S.read_only ? "read-only demo" : w.busy ? "learning & redrafting…" : (w.last_error ? "⚠ " + w.last_error : w.last_event || "");
-  renderResearch(); renderTiles(); renderFunnel(); renderLearning(); renderRows(); renderGmail();
+  renderGmail(); document.documentElement.style.scrollPaddingTop = $("header").offsetHeight + 12 + "px";   // the header grows with the status chips
+  renderResearch(); renderTiles(); renderFunnel(); renderLearning(); renderRows();
   if (SEL !== null && !DIRTY) openDetail(SEL, true);
 }
 async function refresh() {
