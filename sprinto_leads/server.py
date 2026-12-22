@@ -21,6 +21,7 @@ from .suppress import Suppression
 from .llm import LLM
 from .metrics import compute
 from .review import REPLY_STATUS, Reviewer
+from .scoring import recheck_certs
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -175,6 +176,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         with lock:
             if not cur or cur["mtime"] != mtime:
                 run, store_dir, demo = load(data_dir)
+                recheck_certs(run["leads"])
                 cur.update(mtime=mtime, run=run, demo=demo,
                            reviewer=Reviewer(store_dir, run["leads"], llm, read_only=demo))
             return cur["run"], cur["reviewer"]

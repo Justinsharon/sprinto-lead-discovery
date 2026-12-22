@@ -16,9 +16,7 @@ from .hunter import Hunter, enrich
 from .review import DraftBook, draft_pending
 from .llm import LLM
 from .research import research
-
-ORDER = {"qualify": 0, "review": 1, "drop": 2, "disqualified": 3, "unresolved": 4}
-
+from .scoring import rank
 
 TRACE: list = []   # the research replay: every step of a run, in order, with its time and company
 
@@ -112,7 +110,7 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
             fields={k: (v.get("value") if isinstance(v, dict) else v) for k, v in (lead.get("fields") or {}).items()})
         leads.append(lead)
 
-    leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
+    rank(leads)
     report = {
         **({"demo": True} if (extra or {}).get("demo") else {}),
         "generated_at": started.isoformat(),

@@ -26,7 +26,7 @@ where its data lives, so the score would have been a guess. Rows 4–9 fill that
 | 4 | Enterprise buyer pressure (25) | enterprise plan, enterprise logos, SSO/SAML/audit logs | /pricing, /customers, homepage | any of the three filled | 2 | 0 points | — |
 | 5 | Active compliance intent (25) | compliance/GRC/security hiring, certification in progress | /careers, /trust | `compliance_roles` filled or a cert `in_progress` | 1 | 0 points | — |
 | 6 | Growth momentum (15) | funded in the last 18 months, or 5+ open roles | funding news, /careers | date ≤ 18 months or roles ≥ 5 | 1 | 0 points | — |
-| 7 | Certification gap (15) | no certification held | homepage, /trust | trust/security page read, none held | 1 | award, flagged unverified | — |
+| 7 | Certification gap (15) | no certification held | homepage, /trust | trust/security page read, none held; SOC 2 or ISO 27001 cited but not stated as held → 0 points and a "confirm certification" flag | 1 | award, flagged unverified | — |
 | 8 | Security-sensitive buyers (10) | fintech, health, government customers | /customers, homepage | `regulated_buyers` filled | 1 | 0 points | — |
 | 9 | Cloud-native stack (10) | AWS / GCP / Azure / Kubernetes | /careers (job ads), homepage | `cloud_stack` filled | 1 | 0 points | — |
 

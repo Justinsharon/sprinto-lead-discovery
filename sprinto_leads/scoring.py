@@ -2,10 +2,15 @@
 every page that could earn it has been tried. The unsettled points give the loop its stopping rule:
 if even the best case cannot reach 40, or the worst case already clears 70, more fetches cannot
 change the decision."""
+import re
 from datetime import datetime, timezone
 
 from . import config
 from .evidence_map import ROWS
+
+ORDER = {"qualify": 0, "review": 1, "drop": 2, "disqualified": 3, "unresolved": 4}
+CITED_FLAG = "confirm certification: the site cites "
+CITED_RE = re.compile(r"soc ?2|27001", re.I)
 
 
 def filled(fields: dict, key: str):
@@ -17,6 +22,13 @@ def filled(fields: dict, key: str):
 
 def held_certs(fields):
     return [c for c in (filled(fields, "certifications") or []) if str(c.get("status", "")).lower() == "certified"]
+
+
+def cited_certs(fields) -> list[str]:
+    """SOC 2 or ISO 27001 named on the site without saying it is held (a badge, "our SOC 2 controls").
+    Not proof enough to disqualify, but no evidence of a gap either: no gap points, and a person checks."""
+    return [c.get("name", "") for c in (filled(fields, "certifications") or [])
+            if str(c.get("status", "")).lower() == "mentioned" and CITED_RE.search(str(c.get("name", "")))]
 
 
 def months_since(date_iso: str | None) -> float | None:
@@ -44,7 +56,7 @@ def score(fields: dict, tried: set, news: dict | None) -> dict:
                                     or filled(fields, "security_features")),
         "compliance_intent": bool(filled(fields, "compliance_roles") or in_progress),
         "growth": bool((funded_months is not None and funded_months <= config.FUNDED_RECENT_MONTHS) or open_roles >= 5),
-        "cert_gap": not held_certs(fields),
+        "cert_gap": not held_certs(fields) and not cited_certs(fields),
         "regulated": bool(filled(fields, "regulated_buyers")),
         "cloud": bool(filled(fields, "cloud_stack")),
     }
@@ -56,7 +68,7 @@ def score(fields: dict, tried: set, news: dict | None) -> dict:
         sources = set(row.pages) - {"news"}
         settled = got or sources <= tried
         if row.key == "cert_gap":
-            settled = "trust" in tried or bool(held_certs(fields))
+            settled = "trust" in tried or bool(held_certs(fields) or cited_certs(fields))
         pts = row.points if got else 0
         total += pts
         if not settled and not got:
@@ -72,6 +84,33 @@ def band(total: int) -> str:
     if total >= config.REVIEW_AT:
         return "review"
     return "drop"
+
+
+def rank(leads: list[dict]) -> None:
+    leads.sort(key=lambda l: (ORDER.get(l["verdict"], 9), -((l.get("score") or {}).get("total") or 0)))
+
+
+def recheck_certs(leads: list[dict]) -> None:
+    """Apply the cited-certification rule to a run saved before it existed: take back the gap points,
+    re-band, flag and re-rank. Works on the loaded copy; nothing is fetched or written."""
+    for l in leads:
+        cited = cited_certs(l.get("fields") or {})
+        if not cited or l.get("verdict") not in ("qualify", "review", "drop") or not l.get("score"):
+            continue
+        flag = CITED_FLAG + ", ".join(cited)
+        if flag not in l.setdefault("flags", []):
+            l["flags"].append(flag)
+        s = l["score"]
+        gap = next((x for x in s["signals"] if x["key"] == "cert_gap"), None)
+        if not gap or not gap["earned"]:
+            continue
+        for k in ("total", "min", "max"):
+            s[k] -= gap["points"]
+        gap.update(points=0, earned=False, settled=True)
+        new = band(s["total"])
+        if ORDER[new] > ORDER[l["verdict"]]:      # a lead already held back for another reason is not promoted
+            l["verdict"] = new
+    rank(leads)
 
 
 def decided(s: dict) -> bool:

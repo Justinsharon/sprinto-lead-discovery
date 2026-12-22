@@ -325,7 +325,7 @@ function scoreBar(score, verdict) {
   if (!score) return `<span class="faint">not scored</span>`;
   const by = Object.fromEntries(score.signals.map((s) => [s.key, s]));
   const segs = SIGNALS.map(([k, label, color]) => { const s = by[k] || {max: 0, points: 0};
-    const state = s.earned ? `+${s.points}` : s.settled ? "0 · checked, not found" : "0 · not checked";
+    const state = s.earned ? `+${s.points}` : k === "cert_gap" && s.settled ? "0 · the site cites a certification" : s.settled ? "0 · checked, not found" : "0 · not checked";
     return `<span class="seg ${s.earned ? "on" : ""}" style="flex:${s.max} 0 0;${s.earned ? `background:${v(color)}` : ""}" data-tip="${esc(label)}: ${state} of ${s.max}"></span>`; }).join("");
   return `<div class="scoreline"><span class="t">${score.total}</span><span class="faint">/ 100</span>${score.max > score.min ? `<span class="faint">up to ${score.max}</span>` : ""}</div>
     <div class="bar">${segs}<span class="tick" style="left:40%" data-tip="40: review threshold"></span><span class="tick" style="left:70%" data-tip="70: qualify threshold"></span></div>`;

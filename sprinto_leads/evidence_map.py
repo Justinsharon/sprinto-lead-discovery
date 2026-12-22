@@ -87,7 +87,7 @@ ROWS = [
     Row("growth", "Growth momentum", "signal", "funding in the last 18 months, or 5+ open roles",
         ("news", "careers"), "funding date within 18 months, or open_roles >= 5", 1, "0 points", "none", 15),
     Row("cert_gap", "Certification gap", "signal", "no certification held",
-        ("home", "trust"), "the trust/security page or homepage was read and no held certification found",
+        ("home", "trust"), "the trust/security page or homepage was read and no certification held, or SOC 2 / ISO 27001 cited",
         1, "award, flagged as unverified", "none", 15),
     Row("regulated", "Security-sensitive buyers", "signal", "customers in fintech, health, government",
         ("home", "customers"), "regulated_buyers is filled", 1, "0 points", "none", 10),

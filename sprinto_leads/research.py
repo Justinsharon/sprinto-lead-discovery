@@ -10,7 +10,7 @@ from .clean import clean_html, same_site
 from .evidence_map import PAGES, RUNGS
 from .extract import extract_fields
 from .llm import LLMError
-from .scoring import band, decided, filled, held_certs, score
+from .scoring import CITED_FLAG, band, cited_certs, decided, filled, held_certs, score
 
 EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -196,6 +196,8 @@ def finish(company, fields, rejected, pages, flags, tried, verdict, short=None, 
                 verdict = "review"
         if "trust" in tried and not any(p["type"] == "trust" and p["ok"] for p in pages):
             flags.append("no trust/security page found: treated as not certified")
+        if cited_certs(fields):
+            flags.append(CITED_FLAG + ", ".join(cited_certs(fields)))
         stage_known = "funding_stage" in fields or (filled(fields, "open_roles") or 0) >= 5 or \
             filled(fields, "enterprise_tier") is True
         if not stage_known:
