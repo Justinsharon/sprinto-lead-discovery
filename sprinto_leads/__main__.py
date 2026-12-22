@@ -33,12 +33,17 @@ def main():
     m.add_argument("url", help="the dashboard's address, e.g. https://sprinto-leads.onrender.com")
     m.add_argument("--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     m.add_argument("--force", action="store_true", help="replace leads.json if there is one")
+    sub.add_parser("db", help="save every run on disk into leads.sqlite and show what it holds").add_argument(
+        "--data", default=os.environ.get("LEADS_DATA_DIR", str(ROOT / "data")))
     a = ap.parse_args()
     if a.llm:
         config.set_provider(a.llm)
     if a.cmd == "run":
         doms = [d.strip() for d in a.domains.split(",") if d.strip()] if a.domains else None
         run(Path(a.out), a.max, a.days, doms, keep=a.keep)
+    elif a.cmd == "db":
+        from .leaddb import backfill, summary
+        print(f"{backfill(Path(a.data))} companies added; database holds {summary(Path(a.data))}")
     elif a.cmd == "keep-previous":
         from .runner import Runner
         print(Runner(Path(a.data)).merge_back())

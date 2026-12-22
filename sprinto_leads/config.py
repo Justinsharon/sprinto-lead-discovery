@@ -50,6 +50,8 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), 
 # either: it answers bots with a 403 challenge, and a challenge is a barrier to respect, not to bypass.
 # Same for TechFundingNews (Cloudflare challenge). Entrackr and Tech.eu have no usable funding feed.
 # Inc42's robots.txt disallows query strings, so only its first page (the last day or two) is read.
+# The news sites themselves: an article's link to one of these is never the company's own website.
+PUBLISHERS = {"techcrunch.com", "crunchbase.com", "eu-startups.com", "inc42.com"}
 FEEDS = {
     "techcrunch": "https://techcrunch.com/category/fundraising/feed/",
     "crunchbase_news": "https://news.crunchbase.com/feed/",

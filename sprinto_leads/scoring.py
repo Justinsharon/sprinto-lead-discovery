@@ -86,12 +86,19 @@ def band(total: int) -> str:
     return "drop"
 
 
+def lead_key(lead: dict) -> str:
+    """What makes two records the same company: the website, or the name when the website is missing or is
+    a news site's (runs saved before that was fixed gave several companies inc42.com)."""
+    dom = (lead.get("domain") or "").lower()
+    return dom if dom and dom not in config.PUBLISHERS else "name:" + (lead.get("company") or "?").lower()
+
+
 def keep_previous(report: dict, prev: dict) -> dict:
     """A new run adds to the list: its companies first (a company found again is replaced by the new
     research), then every earlier company it did not find, marked with the run it came from."""
-    new = {l.get("domain") or l.get("company") for l in report.get("leads") or []}
+    new = {lead_key(l) for l in report.get("leads") or []}
     old = [{**l, "carried_from": l.get("carried_from") or prev.get("generated_at")}
-           for l in prev.get("leads") or [] if (l.get("domain") or l.get("company")) not in new]
+           for l in prev.get("leads") or [] if lead_key(l) not in new]
     leads = (report.get("leads") or []) + old
     rank(leads)
     return {**report, "leads": leads, "kept_previous": len(old)}

@@ -214,11 +214,14 @@ def from_article(row: dict, fetcher) -> tuple[str | None, str]:
     body = soup.select_one("div.entry-content, .wp-block-post-content, .td-post-content, .post-content, article") or soup
     text = squash(body.get_text(" ", strip=True))[:8000]
     toks = name_tokens(row["company"])
+    publisher = registrable(urlparse(row["url"]).netloc)
     for a in body.find_all("a", href=True):
         host = urlparse(a["href"]).netloc.lower()
         if not host or any(h in host for h in NOT_COMPANY_HOSTS):
             continue
         dom = registrable(host)
+        if dom in config.PUBLISHERS or dom == publisher:   # the news site's own page about the company
+            continue
         label = dom.split(".")[0]
         anchor = a.get_text(" ", strip=True).lower()
         if any(t in label for t in toks) or any(t in anchor for t in toks):
@@ -238,6 +241,8 @@ def guess_domain(row: dict, llm) -> list[str]:
 
 def confirm_domain(domain: str, company: str, fetcher) -> bool:
     """A guessed domain counts only if its homepage names the company."""
+    if domain in config.PUBLISHERS:
+        return False
     page = fetcher.get(f"https://{domain}/")
     if not page.ok:
         return False

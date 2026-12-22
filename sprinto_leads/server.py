@@ -62,8 +62,17 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     cur = {}
     sched = {}
 
+    from . import leaddb
     from .runner import Runner
     runner = Runner(data_dir)
+
+    def db_backfill():          # every run already on disk goes into leads.sqlite once
+        try:
+            if (data_dir / "leads.json").exists():
+                leaddb.backfill(data_dir)
+        except Exception as e:
+            print(f"database backfill failed: {e}", flush=True)
+    threading.Thread(target=db_backfill, daemon=True).start()
     autopilot_path = data_dir / "autopilot.json"
     suppressed = Suppression(data_dir)
     knowledge = Knowledge(data_dir)
@@ -309,13 +318,28 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
-                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS, "demo_recipient": config.DEMO_RECIPIENT, "rehearsal": bool(config.REHEARSAL_INBOX), "runner": runner.status(), "public": config.PUBLIC,
+                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS, "demo_recipient": config.DEMO_RECIPIENT, "rehearsal": bool(config.REHEARSAL_INBOX), "runner": runner.status(), "db": leaddb.summary(data_dir), "public": config.PUBLIC,
                                         "suppressed": len(suppressed.all()),
                                         "gmail_poll": config.GMAIL_POLL_SECONDS, "hubspot": hub.status(), "hubspot_leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error", "synced_at")}
                                                                                    for k, r in hub.db["leads"].items()},
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path == "/api/run":
                 return self._json(200, runner.status())
+            if self.path == "/api/companies.csv":    # every company ever found, from leads.sqlite
+                import csv
+                import io
+                buf = io.StringIO()
+                w = csv.DictWriter(buf, leaddb.COLUMNS)
+                w.writeheader()
+                for r in leaddb.rows(data_dir):
+                    w.writerow({k: "'" + v if isinstance(v, str) and v and v[0] in "=+-@\t\r" else v for k, v in r.items()})
+                body = buf.getvalue().encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="sprinto-all-companies.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
             if self.path.startswith("/oauth/google/"):
                 return self._oauth()
             if self.path in ("/", ""):

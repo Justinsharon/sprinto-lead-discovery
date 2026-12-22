@@ -157,6 +157,12 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     tmp.write_text(text)
     os.replace(tmp, path)   # atomic: a running dashboard never reads a half-written file
     if not (extra or {}).get("demo"):
+        try:                    # the history of every company found; it must never stop a run
+            from .leaddb import record
+            log(f"database: {record(out_dir, report)} companies seen for the first time (leads.sqlite)")
+        except Exception as e:
+            log(f"database not updated: {e}")
+    if not (extra or {}).get("demo"):
         (out_dir / "runs" / f"{started:%Y%m%d-%H%M%S}.json").write_text(text)
     log(f"wrote {path}  ({len(leads)} companies, {llm.calls} LLM calls, ${llm.cost_usd:.3f}, "
         f"{hunter.calls} Hunter calls)")

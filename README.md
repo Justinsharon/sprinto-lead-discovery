@@ -202,11 +202,18 @@ deal name.
 **Run new research** at the top of the page starts a real run on 3, 5 or 8 companies from the last 30 days of
 funding news: the same `python -m sprinto_leads run` as in a shell, with each step shown as it prints and a
 clock. Companies, feeds, model calls and drafts are worked on in parallel (`LEADS_WORKERS`, default 8), so a
-run takes about a minute. One runs at a time, at most `LEADS_RUNS_PER_DAY` (default 8) a day, since each one
+run of 5 companies took about two minutes on the VM. One runs at a time, at most `LEADS_RUNS_PER_DAY` (default 8) a day, since each one
 spends Hunter.io searches and model credit. A run adds its companies to the list (a company found again gets
 the new research; the others keep the run they came from), and the page marks the new ones. The list as it was
 is kept in `runs/before-*.json`; **Undo the last run** puts it back. `python -m sprinto_leads keep-previous`
 merges an earlier list back in once, for a run made before runs added to the list. A run that finds nothing, or whose model calls all fail, leaves the list as it was.
+
+### Every company found: leads.sqlite
+
+`leads.json` is what the page shows. `leads.sqlite`, next to it, keeps every company any run has found: when it
+was first and last found, how often, its latest research, and one row per run. It fills itself from the runs
+already on disk at start-up and after each run; undoing a run does not remove its companies from it.
+**Download all (CSV)** on the page exports it, and `python -m sprinto_leads db` prints what it holds.
 
 ### The research trace
 

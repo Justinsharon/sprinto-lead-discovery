@@ -613,7 +613,8 @@ function renderRunner() {
     head = `<div><h2>Find new leads now</h2><p class="hint">${done && !failed
         ? `Finished in <b>${st.elapsed_s}s</b>: <b>${fresh.length}</b> new companies, <b>${q}</b> qualified, <b>${rv}</b> to review${kept ? `, added to the <b>${kept}</b> already on the list` : ""}. ${picks().length ? "Press <b>Play the research</b> to watch each step." : "None reached the review score this time: the table below shows why."}`
         : failed ? `<span style="color:var(--critical-text)">The run stopped</span> after ${st.elapsed_s}s: ${esc(lines.at(-1) || "no output")}. The list below is unchanged.`
-        : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. About a minute. ${st.left_today} of ${st.per_day} runs left today.`}</p></div>
+        : `A real run, start to finish: funding news, Rubric 1, each company's site, the score, the decision-maker, the email and the draft. About two minutes for 5 companies. ${st.left_today} of ${st.per_day} runs left today.`}
+        ${S.db?.companies ? `<br><span class="faint">Database: <b>${S.db.companies}</b> companies from <b>${S.db.runs}</b> runs, ${S.db.with_email} with an email. <a href="/api/companies.csv" download>Download all (CSV)</a></span>` : ""}</p></div>
       <div class="rctl"><label for="runn" class="faint">Companies</label><select id="runn">${[3, 5, 8].map((n) => `<option ${n === RUNN ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn-primary" id="runstart" ${st.left_today ? "" : "disabled"}>Run new research</button>
         ${st.can_restore ? `<button id="runback" title="Undo the last run: the list as it was before it">Undo the last run</button>` : ""}</div>`;
