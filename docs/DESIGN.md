@@ -35,6 +35,7 @@ where its data lives, so the score would have been a guess. Rows 4–9 fill that
 
 **Two of three answered, one unknown?** Stage unknown → qualify at a lower rank, flagged.
 B2B unknown → at most "review". Certification unknown → treated as not certified, flagged.
+A trust center that could not be read is flagged for a check by hand, but the score still decides the band.
 
 ## Decisions worth defending
 

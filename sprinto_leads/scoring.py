@@ -4,12 +4,14 @@ if even the best case cannot reach 40, or the worst case already clears 70, more
 change the decision."""
 import re
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from . import config
 from .evidence_map import ROWS
 
 ORDER = {"qualify": 0, "review": 1, "drop": 2, "disqualified": 3, "unresolved": 4}
 CITED_FLAG = "confirm certification: the site cites "
+TRUST_HOSTS = ("safebase", "vanta", "drata", "trustcenter")
 CITED_RE = re.compile(r"soc ?2|27001", re.I)
 
 
@@ -132,10 +134,38 @@ def repair_text(x):
     return x
 
 
+def trust_center_flag(fields: dict, pages: list) -> str | None:
+    """The company runs a trust center that was opened, but no certification could be read from it. A note for
+    the reviewer only: it does not lower the score or hold the company back."""
+    if filled(fields, "certifications"):
+        return None
+    for p in pages or []:
+        host = urlparse(p.get("url") or "").netloc
+        if p.get("type") == "trust" and p.get("ok") and (host.startswith("trust.") or any(h in host for h in TRUST_HOSTS)):
+            return f"runs a trust center ({host}) but no certification could be read from it: check by hand"
+    return None
+
+
+def recheck_flags(lead: dict) -> None:
+    """Today's flag rules on a saved lead. Hunter is one way to find an email, not a doubt about the company, so
+    it is no flag. A trust center that could not be read is a note, so the score alone sets the band."""
+    flags = [f for f in lead.get("flags") or [] if not f.startswith("Hunter.io not used")]
+    if lead.get("verdict") in ("qualify", "review", "drop") and lead.get("score"):
+        note = trust_center_flag(lead.get("fields") or {}, lead.get("pages"))
+        if note and note not in flags:
+            flags.append(note)
+        others = [f for f in flags if "check by hand" in f and f != note or f.startswith(("B2B fit not confirmed", CITED_FLAG))]
+        if note and not others and lead["verdict"] == "review":
+            lead["verdict"] = band(lead["score"]["total"])
+    if "flags" in lead or flags:
+        lead["flags"] = flags
+
+
 def recheck_certs(leads: list[dict]) -> None:
     """Apply the cited-certification rule to a run saved before it existed: take back the gap points,
     re-band, flag and re-rank. Works on the loaded copy; nothing is fetched or written."""
     for l in leads:
+        recheck_flags(l)
         cited = cited_certs(l.get("fields") or {})
         if not cited or l.get("verdict") not in ("qualify", "review", "drop") or not l.get("score"):
             continue

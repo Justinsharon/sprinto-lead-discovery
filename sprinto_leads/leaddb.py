@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .scoring import lead_key
+from .scoring import lead_key, recheck_certs
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -90,7 +90,26 @@ def backfill(data_dir: Path) -> int:
             reports.append({"generated_at": rid, "leads": [{k: v for k, v in l.items() if k != "carried_from"}
                                                           for l in now["leads"] if l.get("carried_from") == rid]})
         reports.append(now)
-    return sum(record(data_dir, r) for r in sorted(reports, key=lambda r: r.get("generated_at") or ""))
+    added = sum(record(data_dir, r) for r in sorted(reports, key=lambda r: r.get("generated_at") or ""))
+    apply_rules(data_dir)
+    return added
+
+
+def apply_rules(data_dir: Path) -> None:
+    """Bring saved companies up to today's scoring rules, so the counts match the dashboard's. The sightings
+    keep what each run said at the time."""
+    db = connect(data_dir)
+    try:
+        with db:
+            for r in db.execute("SELECT domain, lead_json FROM companies").fetchall():
+                lead = json.loads(r["lead_json"])
+                recheck_certs([lead])
+                now = json.dumps(lead, default=str)
+                if now != r["lead_json"]:
+                    db.execute("UPDATE companies SET verdict = ?, score = ?, lead_json = ? WHERE domain = ?",
+                               (lead.get("verdict"), (lead.get("score") or {}).get("total"), now, r["domain"]))
+    finally:
+        db.close()
 
 
 def summary(data_dir: Path) -> dict:

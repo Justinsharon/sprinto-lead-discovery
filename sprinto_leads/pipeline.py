@@ -60,8 +60,6 @@ def study(t: dict, fetcher, llm, hunter) -> dict:
         log(f"  email: {(got.get('email') or {}).get('address') and 'found' or 'not found'} "
             f"({(got.get('email') or {}).get('method') or got['hunter'].get('note') or ''})", "email", t["company"])
         lead.update(got)
-        if not got["hunter"]["used"]:
-            lead.setdefault("flags", []).append(f"Hunter.io not used: {got['hunter']['note']}")
     lead["status"] = "not_contacted"
     lead.pop("article_text", None)
     log(f"  -> {lead['verdict']} {(lead.get('score') or {}).get('total', '')} "

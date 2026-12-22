@@ -54,3 +54,28 @@ def test_text_read_with_the_wrong_encoding_is_repaired_and_good_text_is_left_alo
     from sprinto_leads.scoring import repair_text
     broken = "Crédit €80M".encode().decode("latin-1")
     assert repair_text({"q": [broken, "déjà Crédit", 5, None]}) == {"q": ["Crédit €80M", "déjà Crédit", 5, None]}
+
+
+def lead(total=90, verdict="review", flags=(), fields=None, url="https://trust.acme.test"):
+    return {"company": "Acme", "verdict": verdict, "flags": list(flags), "fields": fields or {},
+            "pages": [{"type": "trust", "url": url, "ok": True}], "score": {"total": total, "min": total, "max": total, "signals": []}}
+
+
+def test_an_unread_trust_center_is_a_note_and_the_score_decides():
+    ls = [lead(), lead(55), lead(flags=["B2B fit not confirmed on site: manual review"]),
+          lead(url="https://acme.test/security", flags=["Hunter.io not used: spent"])]
+    recheck_certs(ls)
+    by = [(l["score"]["total"], l["verdict"], len(l["flags"])) for l in ls]
+    assert (90, "qualify", 1) in by and (55, "review", 1) in by      # flagged, banded by score
+    assert (90, "review", 2) in by                                    # another open question still holds it
+    assert not any("Hunter" in f for l in ls for f in l["flags"])
+
+
+def test_a_new_run_flags_the_trust_center_and_still_qualifies():
+    from sprinto_leads.research import finish
+    v = lambda x: {"value": x, "quote": "q"}
+    fields = {"sells_to_business": v(True), "enterprise_tier": v(True), "compliance_roles": v(["GRC"]), "open_roles": v(9),
+              "regulated_buyers": v(["banks"])}
+    out = finish({"company": "Acme", "domain": "acme.test"}, fields, [], [{"type": "trust", "url": "https://trust.acme.test", "ok": True}],
+                 [], {"home", "trust", "careers"}, None)
+    assert out["verdict"] == "qualify" and any("trust center" in f for f in out["flags"])

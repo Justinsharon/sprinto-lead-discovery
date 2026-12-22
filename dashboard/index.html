@@ -488,6 +488,8 @@ function proofOf(l, key) {
   const of = (k) => ({val: Array.isArray(F[k].value) && F[k].value.length > 4 ? `${fmtVal(F[k].value.slice(0, 4))} and ${F[k].value.length - 4} more` : fmtVal(F[k].value), quote: F[k].quote, url: F[k].url, page: F[k].page});
   if (key === "cert_gap") {
     if (has("certifications")) return of("certifications");
+    const center = (l.flags || []).find((f) => f.startsWith("runs a trust center"));
+    if (center) return {val: "Has a trust center, but no certification could be read from it: check by hand", page: "trust", url: (l.pages || []).find((p) => p.type === "trust" && p.ok)?.url};
     const read = (l.pages || []).some((p) => p.type === "trust" && p.ok);
     return {val: read ? "Trust page read: no certification held" : "No certification found; no trust page could be read", page: "trust"};
   }
