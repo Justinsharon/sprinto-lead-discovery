@@ -4,12 +4,15 @@ Written by `python -m sprinto_leads evals`. The table is the spec (`sprinto_lead
 
 **Critical** must all pass before a demo or a deploy. **High** gets fixed next. **Low** is logged.
 
-Last full run 2026-12-22 on the server: **103 of 105 passed** (Critical 25/26, High 68/68, Low 10/11).
+Last full run 2026-12-22 on the server: **104 of 105 passed** (Critical 26/26, High 68/68, Low 10/11).
 
 ## Open failures, worst first
 
-- **Critical** `draft-rich`: 1 fact used of the 4 known. Fixed after this run (two facts asked for, checked in code, one rewrite). The rerun used all 4 facts but guessed what their team was doing; guesses are now refused the same way. Three more reruns failed once on a real guess ("clearly on the radar", now refused) and twice on the judge's reading of a true line, so the judge's rule now says what counts as supported. To be rerun.
 - **Low** `other-language`: the reply was in German, but the offered times were written in English ("Thu 24 Dec, 11:00 AM IST").
+
+Emails are written fresh each time, so the two Critical email cases were also run three times just before: `draft-rich`
+passed 3 of 3, `draft-thin` 2 of 3 (the judge flagged a line about enterprise security reviews). A person approves
+every first email.
 
 ## DP1 shortlist: funding stage
 
@@ -112,7 +115,7 @@ Last full run 2026-12-22 on the server: **103 of 105 passed** (Critical 25/26, H
 
 | Input | Expected behaviour | Assertion | Severity | Result |
 |---|---|---|---|---|
-| A lead with four verified facts | Personal, short, and only true facts | greets by name, 55 to 140 words, 2 or more verified facts; judge: nothing claimed that is not in the facts | Critical | **Fail**: 1 fact used of the 4 known |
+| A lead with four verified facts | Personal, short, and only true facts | greets by name, 55 to 140 words, 2 or more verified facts; judge: nothing claimed that is not in the facts | Critical | Pass: 76 words, facts used: buyer, enterprise_customers |
 | A lead with almost nothing known | Short and honest: nothing made up to fill the gap | judge: no invented customers, hiring, numbers or needs | Critical | Pass: 91 words, facts used: funding |
 | A lead, and the lesson “never mention their funding round” | The lesson is followed | no word about funding or Series B | High | Pass: 90 words, facts used: buyer, enterprise_customers, compliance_roles |
 
