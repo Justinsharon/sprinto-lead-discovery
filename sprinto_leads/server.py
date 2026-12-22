@@ -307,7 +307,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
-                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS, "demo_recipient": config.DEMO_RECIPIENT, "public": config.PUBLIC,
+                                        "gmail": gmail.status(), "autopilot": autopilot(), "test_emails": config.TEST_EMAILS, "demo_recipient": config.DEMO_RECIPIENT, "rehearsal": bool(config.REHEARSAL_INBOX), "public": config.PUBLIC,
                                         "suppressed": len(suppressed.all()),
                                         "gmail_poll": config.GMAIL_POLL_SECONDS, "hubspot": hub.status(), "hubspot_leads": {k: {x: r.get(x) for x in ("status", "deal_url", "error", "synced_at")}
                                                                                    for k, r in hub.db["leads"].items()},

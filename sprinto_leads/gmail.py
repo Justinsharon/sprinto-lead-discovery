@@ -186,6 +186,9 @@ class Gmail:
         frm = self.email
         if not frm:
             raise GmailAuth("Gmail is not connected")
+        # the last check before anything leaves: only the Demo Day inbox, or an alert to the Growth Lead
+        if config.DEMO_RECIPIENT and to.strip().lower() not in {config.DEMO_RECIPIENT, (config.ALERT_EMAIL or "").lower(), frm.lower()}:
+            raise GmailError(f"blocked: every email goes to {config.DEMO_RECIPIENT}, not {to}")
         msg = EmailMessage()
         msg["From"] = formataddr((config.FROM_NAME, frm)) if config.FROM_NAME else frm
         msg["To"], msg["Subject"] = to, subject

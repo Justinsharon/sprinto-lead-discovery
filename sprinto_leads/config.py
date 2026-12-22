@@ -116,14 +116,21 @@ FROM_NAME = os.environ.get("LEADS_FROM_NAME", "").strip()
 # Sequence 2 on autopilot: the agent answers replies, books and follows up by itself (first email still approved)
 # Demo Day: the dashboard opens with no login, and every email goes to one hard-coded inbox
 PUBLIC = os.environ.get("LEADS_PUBLIC", "").strip().lower() in ("1", "true", "on", "yes")
-DEMO_RECIPIENT = os.environ.get("LEADS_DEMO_RECIPIENT", "").strip().lower()
+# Demo Day rule, hard-coded on purpose: the page shows each real contact, but every email goes to this inbox.
+RECIPIENT = "info@dayoneconsulting.in"
+# Rehearsal only: your own inbox instead, so practice runs don't reach the evaluators. Delete the line on demo morning.
+REHEARSAL_INBOX = (os.environ.get("LEADS_REHEARSAL_INBOX") or os.environ.get("LEADS_DEMO_RECIPIENT") or "").strip().lower()
+if REHEARSAL_INBOX == RECIPIENT:
+    REHEARSAL_INBOX = ""
+DEMO_RECIPIENT = REHEARSAL_INBOX or RECIPIENT      # where every email goes; never a prospect's own address
 ALERT_EMAIL = os.environ.get("LEADS_ALERT_EMAIL", "").strip()     # hand-off alerts; default: the connected Gmail
 # Sprinto's existing customers (domains): never sent cold outreach (Session 3's "pitching existing customers")
 EXISTING_CUSTOMERS = {d.strip().lower().removeprefix("www.") for d in os.environ.get("LEADS_EXISTING_CUSTOMERS", "").split(",") if d.strip()}
 HUBSPOT_TOKEN = os.environ.get("HUBSPOT_TOKEN", "").strip()   # a HubSpot service key: mirror outreach into the CRM
 
 # Addresses (or @domains) you send test emails to; only their conversations can be reset from the dashboard.
-TEST_EMAILS = [x.strip().lower() for x in os.environ.get("LEADS_TEST_EMAILS", "").split(",") if x.strip()]
+TEST_EMAILS = sorted({x.strip().lower() for x in os.environ.get("LEADS_TEST_EMAILS", "").split(",") if x.strip()}
+                     | {RECIPIENT} | ({REHEARSAL_INBOX} if REHEARSAL_INBOX else set()))
 
 
 def is_test_address(email: str) -> bool:

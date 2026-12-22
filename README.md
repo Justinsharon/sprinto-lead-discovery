@@ -270,11 +270,12 @@ Before/after examples are chosen the same way: same segment and rung first, then
 
 - `LEADS_PUBLIC=1`: the dashboard opens with no login (the brief requires it). Anyone with the link can see
   the leads and press every button, so share the link only with the judges.
-- `LEADS_DEMO_RECIPIENT=<address>`: every email goes to that one inbox, whatever the To field says; the page
-  shows the hard-coded address and the contact that was found. Opt-outs then count per company, not per
+- Every email goes to `info@dayoneconsulting.in`, hard-coded in `config.RECIPIENT`, whatever the To field
+  says; the page shows the real contact that was found and the inbox it sends to, and `Gmail.send` refuses any
+  other address. `LEADS_REHEARSAL_INBOX=<address>` (or the older `LEADS_DEMO_RECIPIENT`) sends to your own
+  inbox instead while rehearsing, with a red banner; delete it before the demo. Opt-outs then count per company, not per
   address, so one "unsubscribe" in the shared inbox stops only that company; each company keeps its own
-  HubSpot contact (the person found). Add the same address to `LEADS_TEST_EMAILS` to reset threads while
-  rehearsing.
+  HubSpot contact (the person found). Both inboxes count as test addresses, so their threads can be reset.
 
 ## Existing customers
 

@@ -213,6 +213,7 @@ header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hove
 </header>
 <main>
   <div id="banner"></div>
+  <div id="rehearsal"></div>
   <section class="panel research" id="research" aria-label="Research and evidence"></section>
   <div id="said" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
   <section class="tiles" id="tiles" aria-label="Run summary"></section>
@@ -613,6 +614,7 @@ const viaGmail = (l) => draftOf(l)?.sent?.via === "gmail";
 const isTest = (to) => { const e = (to || "").toLowerCase(); return !!e && (S.test_emails || []).some(t => e === t || (t.startsWith("@") && e.endsWith(t))); };
 function renderGmail() {
   const g = S.gmail || {}, box = $("#gmailbox");
+  $("#rehearsal").innerHTML = S.rehearsal ? `<div class="banner"><b>REHEARSAL:</b> emails go to ${esc(S.demo_recipient)}, not info@dayoneconsulting.in. Remove LEADS_REHEARSAL_INBOX (or LEADS_DEMO_RECIPIENT) and restart before the demo.</div>` : "";
   if (S.read_only || !g.configured) { box.innerHTML = ""; return; }
   const h = S.hubspot || {};
   const hub = h.configured ? (h.error
@@ -649,10 +651,12 @@ function inboxHtml(l) {
   return `<h3>Replies in the Gmail thread</h3><div class="inbox">${box.map((m) => `<div class="msg"><div class="hd">${esc(m.from_name || m.from)} · ${esc(new Date(m.at).toLocaleString())}
     ${m.bounce ? ' <span class="pill bad">bounced</span>' : m.fed ? ' <span class="pill good">read by the agent</span>' : ' <span class="pill warn">waiting for the agent</span>'}</div><div class="tx">${esc(m.text || "(no text)")}</div></div>`).join("")}</div>`;
 }
-function toOf(l) { return S.demo_recipient || draftOf(l)?.to || l.email?.address || ""; }
+// The real contact is shown; every email is delivered to the Demo Day inbox (S.demo_recipient), set in the code.
+function toOf(l) { const d = draftOf(l)?.to; return l.email?.address || (d && d !== S.demo_recipient ? d : ""); }
 function toNote(l, typed) {
   const found = l.email?.address || "", to = (typed ?? toOf(l)).trim();
-  if (S.demo_recipient) return `Demo Day: every email goes to ${esc(S.demo_recipient)}. The contact found for this company: ${esc(found || "none")}`;
+  const how = !found ? "No email found for this contact." : l.email?.verified ? "Verified by Hunter.io." : esc(l.email?.method ? `Unverified: ${l.email.method}.` : "Unverified.");
+  if (S.demo_recipient) return `${how} ${S.rehearsal ? '<b style="color:var(--critical-text)">Rehearsal:</b> sends' : "Sends"} to <b>${esc(S.demo_recipient)}</b>${S.rehearsal ? "" : " (Demo Day rule)"}, never to this contact.`;
   if (!to) return "No email found: type one in.";
   if (found && to.toLowerCase() !== found.toLowerCase()) return `Edited by you, not checked by Hunter.io. Found address: ${esc(found)}`;
   return l.email?.verified ? "Verified by Hunter.io" : esc(l.email?.method ? `Unverified: ${l.email.method}` : "Unverified");
@@ -755,7 +759,7 @@ function s2Html(l) {
   return `<h3>Conversation</h3>${pilot}${convo}${body}${grid}${crm}${log}${reset}`;
 }
 function mailParts(l) {
-  const to = ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
+  const to = S.demo_recipient || ($("#to")?.value || "").trim(), su = $("#subj").value, body = $("#body").value;
   return {to, su, body};
 }
 function wireEditor(l) {
@@ -771,7 +775,7 @@ function wireEditor(l) {
   if ($("#gmsend")) $("#gmsend").onclick = async (e) => {
     const to = mailParts(l).to;
     if (!to || !$("#to").checkValidity()) { alert("Add a valid To address first: press Edit again to change it."); return; }
-    if (!confirm(`Send this email to ${to} from ${GM().email} now?`)) return;
+    if (!confirm(`Send this email to ${to} from ${GM().email} now?${S.demo_recipient && l.contact ? ` (The contact shown, ${l.contact.name}, is not emailed.)` : ""}`)) return;
     e.target.disabled = true; e.target.textContent = "Sending…";
     try { await api("/api/gmail/send", {lead_id: l.domain, to}); await refresh(); openDetail(SEL, true); flash(`Sent to ${to}. Their reply will show up here.`); }
     catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = "Send from Gmail"; await refresh(); }
