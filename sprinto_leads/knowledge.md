@@ -1,7 +1,8 @@
 # What the reply agent may say about Sprinto
 
 These are the only facts the agent may state about Sprinto, plus the public sprinto.com pages it reads
-(see `knowledge.py`). Anything not covered here or there is handed to the Growth Lead, never guessed.
+(see `knowledge.py`). Anything not covered here or there is never guessed: the agent says it will be covered on
+the call, and tells the Growth Lead.
 
 ## The product
 - Sprinto sells software that automates compliance certification: SOC 2, ISO 27001 and GDPR.

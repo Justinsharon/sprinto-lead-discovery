@@ -5,6 +5,7 @@ emails sent that way so a prospect's reply reaches the scheduling agent without 
 The refresh token lives in the data directory on the host's private disk: never in the repo, never
 in the API."""
 import base64
+import html
 import json
 import os
 import re
@@ -27,7 +28,7 @@ MAIL_SCOPES = "https://www.googleapis.com/auth/gmail.send https://www.googleapis
 CAL_SCOPE = "https://www.googleapis.com/auth/calendar.events"
 SCOPES = MAIL_SCOPES + " " + CAL_SCOPE
 BOUNCE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.I)
-QUOTE_START = re.compile(r"^(On .{5,200}wrote:|-{2,} ?Original Message ?-{2,}|From: .+)$", re.I | re.M)
+QUOTE_START = re.compile(r"^(On .{5,200}(?:\n.{0,200})?wrote:|-{2,} ?Original Message ?-{2,}|From: .+)$", re.I | re.M)
 
 
 class GmailError(Exception):
@@ -195,6 +196,9 @@ class Gmail:
         if in_reply_to:
             msg["In-Reply-To"] = msg["References"] = in_reply_to
         msg.set_content(body)
+        # Gmail hard-wraps a text-only email at about 75 characters; the same words as HTML keep their paragraphs
+        msg.add_alternative("".join(f"<p>{html.escape(p).replace(chr(10), '<br>')}</p>"
+                                    for p in re.split(r"\n\s*\n", body.strip())), subtype="html")
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
         sent = self._call("POST", "/messages/send", json={"raw": raw, **({"threadId": thread_id} if thread_id else {})})
         head = self._get(f"/messages/{sent['id']}", format="metadata", metadataHeaders="Message-ID")

@@ -16,6 +16,10 @@ from sprinto_leads.sequence2 import Scheduler
 ME = "growth@sprinto.test"
 
 
+def text_of(msg):
+    return msg.get_payload(0).get_payload(decode=True).decode()
+
+
 class Resp:
     def __init__(self, code, data):
         self.status_code, self._d = code, data
@@ -45,7 +49,7 @@ class FakeGoogle:
             tid = json.get("threadId") or f"t{len(self.sent) + 1}"
             msg = email.message_from_bytes(base64.urlsafe_b64decode(json["raw"]))
             self.sent.append({"id": mid, "thread": tid, "msg": msg})
-            self.threads.setdefault(tid, []).append(self._m(mid, msg["From"], msg["Subject"], msg.get_payload()))
+            self.threads.setdefault(tid, []).append(self._m(mid, msg["From"], msg["Subject"], text_of(msg)))
             return Resp(200, {"id": mid, "threadId": tid})
         if path.startswith("/messages/"):
             return Resp(200, {"payload": {"headers": [{"name": "Message-ID", "value": f"<{path.split('/')[2]}@mail>"}]}})
@@ -85,7 +89,7 @@ def test_connect_keeps_the_token_private_and_sends(tmp_path):
     res = gm.send("mira@ledgerly.test", "SOC 2", "Hi Mira")
     assert res == {"id": "m1", "thread_id": "t1", "message_id": "<m1@mail>", "from": ME}
     m = g.sent[0]["msg"]
-    assert m["To"] == "mira@ledgerly.test" and m["From"] == f"Growth Lead <{ME}>" and "Hi Mira" in m.get_payload()
+    assert m["To"] == "mira@ledgerly.test" and m["From"] == f"Growth Lead <{ME}>" and "Hi Mira" in text_of(m) and "<p>Hi Mira" in m.get_payload(1).get_payload(decode=True).decode()
     gm.send("mira@ledgerly.test", "Re: SOC 2", "times", thread_id="t1", in_reply_to="<r1@mail>")
     assert g.sent[1]["thread"] == "t1" and g.sent[1]["msg"]["In-Reply-To"] == "<r1@mail>"
     gm.disconnect()
@@ -105,6 +109,11 @@ def test_revoked_access_asks_to_connect_again(tmp_path):
     with pytest.raises(GmailAuth, match="connect Gmail again"):
         gm.thread("t1")
     assert not gm.connected
+
+
+def test_strip_quoted_when_gmail_wraps_the_quote_line():
+    text = "What times work?\n\nOn Tue, Dec 22, 2026 at 10:44 PM A Long Name <\na.long_name@x.test> wrote:\n\n> Hi Kai"
+    assert strip_quoted(text) == "What times work?"
 
 
 def test_strip_quoted():

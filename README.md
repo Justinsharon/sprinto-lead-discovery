@@ -117,7 +117,7 @@ below), or you paste it in.
 | They say | The agent |
 |---|---|
 | Interested, or asks for a time | checks your free times and offers 2–3 on different days |
-| A question ("do you cover ISO 27001?") | answers from the knowledge pack, then offers times |
+| A question ("do you cover ISO 27001?") | answers from the knowledge pack, then offers times. Not in the pack: says it will be covered on the call, offers times, and emails you the question |
 | Picks a time | re-checks it is free, books it in Google Calendar with a Meet link (they get the invite), confirms by email |
 | Maybe / not now / later | a kind reply with no times, then checks in on the date they gave (or in `LEADS_LATER_DAYS`) |
 | Not interested | a short, gracious close; CRM updated |
@@ -136,7 +136,7 @@ with the booking left as it is; "thanks, see you then" needs no reply. A time mo
 booked: it becomes a follow-up two weeks before that date.
 
 **It hands the thread to you** (with the reason) when they ask about pricing, contracts, security
-questionnaires or anything the knowledge pack doesn't answer, when they're upset, when the reply is unclear,
+questionnaires, when they're upset, when the reply is unclear,
 after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails, and emails you
 ("Needs you: Company", to `LEADS_ALERT_EMAIL` or else the connected Gmail) so it isn't missed. Each email and each booking
 happens once only, even after a restart.

@@ -139,6 +139,13 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
               f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} needs you.\n\nWhy: {reason}\n\n"
               f"Their latest reply:\n{(st.get('last_reply') or '')[:1500]}\n\nThe agent has not replied.")
 
+    def heads_up(st: dict, questions: list):
+        """The agent replied and kept a question for the call: she should have the answer ready."""
+        alert(f"{st.get('lead_id')}:call:{len(st.get('history') or [])}", f"For your call with {st.get('company')}",
+              f"{st.get('contact_name') or 'A prospect'} at {st.get('company')} asked something the knowledge pack doesn't "
+              "cover:\n\n" + "\n".join(f"- {q}" for q in questions) +
+              "\n\nThe agent replied that you will cover it on the call. Nothing to do now, except have the answer ready.")
+
     def scheduler():
         """Sequence 2, created on first use so a server without the LangGraph extras still serves the review queue."""
         if "s" not in sched:
@@ -148,7 +155,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                 data_dir, llm, mailer=mailer if gmail.connected else None,
                 booker=booker, autopilot=lambda: autopilot() and gmail.connected,
                 knowledge=knowledge.text, lessons=lambda: current()[1].store.top_lessons(),
-                suppress=lambda email, lid: suppressed.add(email, lid), notify=notify)
+                suppress=lambda email, lid: suppressed.add(email, lid), notify=notify, heads_up=heads_up)
         s = sched["s"]
         s.mailer = mailer if gmail.connected else None
         s.booker = booker if gmail.connected and gmail.can_book else None

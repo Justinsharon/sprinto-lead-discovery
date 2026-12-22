@@ -176,13 +176,23 @@ def test_auto_out_of_office_waits_for_their_return(tmp_path):
     assert s.tick(datetime.now(timezone.utc) + timedelta(days=10)) == []
 
 
-def test_auto_answers_questions_from_the_facts_and_hands_off_what_they_dont_cover(tmp_path):
+def test_auto_answers_from_the_facts_and_keeps_what_they_dont_cover_for_the_call(tmp_path):
     s, mail, _, _ = auto(tmp_path, [{"kind": "question", "questions": ["Do you do ISO 27001?"]}])
     v = s.reply("a9", "Do you do ISO 27001? If so happy to chat", LEAD, SENT)
     assert len(mail.sent) == 1 and "Answer their questions" in s.llm.writes[0]["goal"] and len(v["times_proposed"]) == 3
-    s, mail, _, _ = auto(tmp_path / "b", [{"kind": "question", "questions": ["Do you do HITRUST?"]}],
-                         unanswered=["Do you do HITRUST?"])
+    s, mail, booker, _ = auto(tmp_path / "b", [{"kind": "question", "questions": ["Do you do HITRUST?"]}, offered_first],
+                              unanswered=["Do you do HITRUST?"])
+    told = []
+    s.heads_up = lambda st, q: told.append(q)
     v = s.reply("a10", "Do you do HITRUST?", LEAD, SENT)
+    assert len(mail.sent) == 1 and v["pending"]["kind"] == "await_reply" and told == [["Do you do HITRUST?"]]
+    v = s.reply("a10", "First one works. And HITRUST?")          # a question next to a yes doesn't lose the booking
+    assert v["outcome"] == "booked" and len(booker.booked) == 1 and len(mail.sent) == 2
+
+
+def test_auto_unanswerable_with_no_call_to_offer_goes_to_a_person(tmp_path):
+    s, mail, _, _ = auto(tmp_path, [{"kind": "maybe", "questions": ["Do you do HITRUST?"]}], unanswered=["Do you do HITRUST?"])
+    v = s.reply("a10", "Maybe next year. Do you do HITRUST?", LEAD, SENT)
     assert mail.sent == [] and v["outcome"] == "handed_off" and "HITRUST" in v["handoff_reason"]
 
 

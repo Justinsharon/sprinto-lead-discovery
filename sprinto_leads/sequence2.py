@@ -73,6 +73,7 @@ class State(TypedDict, total=False):
     candidates: list           # slots about to be proposed
     write_kind: str            # what the next email is for (see WRITE_GOALS)
     draft: dict
+    for_the_call: list         # questions the facts don't cover: the Growth Lead answers them on the call
     slot: dict                 # the slot about to be / that was booked
     booking: dict              # {"event_id", "link"} once booked
     waiting_since: str
@@ -281,7 +282,8 @@ How to write:
 - Mirror their tone and formality, and their length (short reply = short email). Under 110 words.
 - Plain text, first name, no links, no bullet points except the times, never invent facts, never pressure.
 - Sign off as "Growth Lead, Sprinto".
-- If a question cannot be answered from FACTS, do not guess: list it in "unanswered".
+- If a question cannot be answered from FACTS, never guess, estimate or hint at an answer. Say in one plain sentence
+  that you will cover it properly on the call, then carry on, and list the question in "unanswered".
 Return {{"subject": "Re: {st.get('subject') or 'Sprinto intro'}", "body": "...", "unanswered": []}}."""
 
 
@@ -292,12 +294,13 @@ class Scheduler:
                  autopilot: Callable[[], bool] = lambda: False, knowledge: Callable[[], str] = lambda: "",
                  lessons: Callable[[], list] = lambda: [], suppress: Callable[[str, str], None] = lambda e, w: None,
                  mover: Callable | None = None, canceller: Callable | None = None,
-                 notify: Callable = lambda st, reason: None):
+                 notify: Callable = lambda st, reason: None, heads_up: Callable = lambda st, questions: None):
         self.data_dir, self.llm = data_dir, llm
         self.cal = calendar if calendar is not None else Calendly()
         self.mailer, self.booker, self.autopilot = mailer, booker, autopilot
         self.knowledge, self.lessons, self.suppress = knowledge, lessons, suppress
         self.mover, self.canceller, self.notify = mover, canceller, notify
+        self.heads_up = heads_up
         self.crm_path = data_dir / "crm.json"
         self.sent_path = data_dir / "sequence2_sent.json"
         self._lock = threading.RLock()
@@ -487,7 +490,9 @@ class Scheduler:
         except Exception as e:
             return {"handoff_reason": f"could not write the reply ({str(e)[:100]})",
                     "log": _ev("writing the reply failed: handing off")}
-        if unanswered:                             # never guess: a person answers what the facts don't cover
+        # never guess. With a call to offer or already booked, the question is kept for the call and the Growth
+        # Lead is told; with nothing to offer, a person answers.
+        if unanswered and not st.get("candidates") and st.get("meeting_status") != "confirmed":
             return {"handoff_reason": "they asked something the knowledge pack doesn't answer: " + "; ".join(unanswered)[:300],
                     "log": _ev("a question isn't covered by the facts: handing off")}
         if not subject.lower().startswith("re:"):
@@ -495,7 +500,8 @@ class Scheduler:
         missing = [s["label"] for s in st.get("candidates") or [] if s["label"] not in body]
         if missing:                                # the times are facts: never let the model drop or reword one
             body = body.rstrip() + "\n\n" + "\n".join(missing)
-        return {"draft": {"subject": subject, "body": body}, "log": _ev(f"wrote a {kind} reply")}
+        return {"draft": {"subject": subject, "body": body}, "for_the_call": unanswered[:5],
+                "log": _ev(f"wrote a {kind} reply" + (f"; kept for the call: {'; '.join(unanswered)[:300]}" if unanswered else ""))}
 
     def after_write(self, st: State) -> str:
         return "hand_off" if st.get("handoff_reason") else "send_reply"
@@ -514,6 +520,11 @@ class Scheduler:
                 except Exception as e:             # a send that failed is not retried blind: a person looks
                     return {"handoff_reason": f"sending failed: {str(e)[:150]}", "log": _ev("send failed: handing off")}
                 self._mark(key, {"at": _now().isoformat(), "subject": draft["subject"]})
+                if st.get("for_the_call"):
+                    try:
+                        self.heads_up(st, st["for_the_call"])
+                    except Exception:
+                        pass                       # the reply is out: a failed alert must not undo it
         else:
             ans = interrupt({"kind": "approve_send", "draft": draft, "slots": st.get("candidates") or []})
             if ans.get("cancel"):
