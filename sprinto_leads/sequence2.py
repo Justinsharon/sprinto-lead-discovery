@@ -85,6 +85,7 @@ class State(TypedDict, total=False):
     tool_status: str           # what a failed tool ended as: skipped | aborted | escalated
     outcome: str               # booked | not_interested | opted_out | no_response | handed_off
     handoff_reason: str
+    readings: Annotated[list, operator.add]  # how each reply was read: {"at", "kind", "wary", "reason", "quote"}
     history: Annotated[list, operator.add]   # the conversation: {"who": "them"|"us", "at", "text"}
     log: Annotated[list, operator.add]
 
@@ -242,7 +243,8 @@ Return {{"kind": one of {list(REPLY_KINDS)},
  "follow_up_date": YYYY-MM-DD when they want to be contacted again (maybe/later), or the return date for out_of_office, else null,
  "language": the language they wrote in, e.g. "English",
  "wary": true if they mainly ask who we are, whether this is a bot or automated, or how we got their address,
- "note": one short sentence on what they said}}.
+ "note": one short sentence on what they said,
+ "quote": the few words of their reply that decided the kind, copied exactly (at most 20 words)}}.
 Rules:
 - confirms = they accept one of the offered times. counter_proposes = they name a different time or day.
 - interested = positive, no time chosen. question = mainly asking something about Sprinto (still open to talk).
@@ -261,6 +263,14 @@ Rules:
 - If a call is already booked: wanting a different time = counter_proposes; postponing with no new time = maybe;
   cancelling for good = not_interested.
 - unclear = you cannot tell."""
+
+
+def exact_words(quote, reply: str) -> str:
+    """The words that decided the reading, only if they really are in the reply."""
+    norm = lambda t: " ".join(str(t or "").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').split())
+    q = norm(quote).strip('"').strip()
+    at = norm(reply).lower().find(q.lower()) if q else -1
+    return norm(reply)[at:at + len(q)][:240] if at >= 0 else ""
 
 
 def booked_line(st: State) -> str:
@@ -408,6 +418,8 @@ class Scheduler:
             out["write_kind"], out["candidates"] = "answer_only", []
         if st.get("meeting_status") == "confirmed" and out["reply_kind"] == "question":
             out["write_kind"], out["candidates"] = "answer_booked", []
+        out["readings"] = [{"at": _now().isoformat(timespec="seconds"), "kind": out["reply_kind"], "wary": out["wary"],
+                            "reason": out["reply_note"], "quote": exact_words(res.get("quote"), st.get("last_reply") or "")}]
         out["log"] = _ev(f"reply read as {out['reply_kind']}: {out['reply_note']}")
         return out
 

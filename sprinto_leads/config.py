@@ -67,6 +67,8 @@ ICP_EMPLOYEES_NEAR = (40, 250)
 FUNDED_RECENT_MONTHS = 18                                                 # Rubric 1 tie-breaker
 MAX_ROUND_LOOKUPS = 80       # articles read to find a round the headline does not name
 ALLOWED_ROUNDS = {"series a", "series b", "series c"}
+MIN_QUALIFIED = 3          # fewer than this ready to email: a run looks at more companies by itself
+EXTRA_PASSES, EXTRA_COMPANIES = 2, 5
 MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "13"))          # shortlist: 12-13 a week
 
 # --- Scraping loop (Evidence Map) ----------------------------------------------

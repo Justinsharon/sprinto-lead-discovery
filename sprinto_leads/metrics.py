@@ -50,6 +50,24 @@ def _rate(num: int, den: int) -> float | None:
     return round(100 * num / den, 1) if den else None
 
 
+def reply_seconds(drafts: dict, s2: dict) -> list[float]:
+    """For each reply the agent answered by itself: seconds from the email arriving in Gmail to the answer going out."""
+    out = []
+    for lid, th in s2.items():
+        arrived = {}
+        for m in (drafts.get(lid) or {}).get("inbox") or []:
+            arrived.setdefault((m.get("text") or "").strip(), _t(m.get("at")))
+        mine = [_t(e.get("at")) for e in th.get("log") or [] if " reply sent by the agent" in (e.get("msg") or "")]
+        hist = th.get("history") or []
+        for a, b in zip(hist, hist[1:]):
+            if a.get("who") != "them" or b.get("who") != "us":
+                continue
+            start, end = arrived.get((a.get("text") or "").strip()) or _t(a.get("at")), _t(b.get("at"))
+            if start and end and end >= start and any(t and abs((t - end).total_seconds()) <= 2 for t in mine):
+                out.append((end - start).total_seconds())
+    return out
+
+
 def compute(run: dict, drafts: dict, s2: dict, crm: list, now: datetime) -> dict:
     leads = run.get("leads") or []
     disc = run.get("discovery") or {}
@@ -125,7 +143,9 @@ def compute(run: dict, drafts: dict, s2: dict, crm: list, now: datetime) -> dict
           "rejected": status("rejected"), "pending": status("pending"),
           "reply_rate": _rate(replied, len(sent)),
           "positive_rate": _rate(reply("interested", "maybe"), len(sent))}
-    return {"funnel": [{"key": k, "label": lbl, "n": n} for k, lbl, n in funnel],
+    secs = reply_seconds(drafts, s2)
+    return {"reply_time": {"avg_s": round(sum(secs) / len(secs)) if secs else None, "n": len(secs)},
+            "funnel": [{"key": k, "label": lbl, "n": n} for k, lbl, n in funnel],
             "targets": targets, "sequence1": s1,
             "outcomes": {o: sum(1 for r in outcomes if r["outcome"] == o) for o in ("booked", "not_interested", "opted_out", "no_response", "handed_off")},
             "open_threads": sum(1 for th in threads if not th.get("outcome"))}

@@ -142,8 +142,8 @@ after 3 rounds without a time, or after `LEADS_MAX_AUTO_EMAILS` (6) agent emails
 happens once only, even after a restart.
 
 **Autopilot** (header switch; default from `LEADS_AUTOPILOT`, on) lets it send and book by itself. Off, or
-without Gmail, it stops before every reply and booking for you to approve, as before. The Conversation tab shows the
-whole thread; **Reset this test** clears a test thread, only for addresses listed in `LEADS_TEST_EMAILS`.
+without Gmail, it stops before every reply and booking for you to approve, as before. The page shows the
+whole thread; **More → Clear this conversation** clears a test thread, only for addresses listed in `LEADS_TEST_EMAILS`.
 
 ## Send from Gmail and get replies in by themselves
 
@@ -211,7 +211,7 @@ clock. Companies, feeds, model calls and drafts are worked on in parallel (`LEAD
 run of 5 companies took about two minutes on the VM, half of it sorting a month of headlines. Sorted headlines
 are now banked in `headline_pool.json`, so later runs read and sort only new ones. Companies not on the list go first. One runs at a time, at most `LEADS_RUNS_PER_DAY` (default 8) a day, since each one
 spends Hunter.io searches and model credit. A run adds its companies to the list (a company found again gets
-the new research; the others keep the run they came from), and the page marks the new ones. The list as it was
+the new research; the others keep the run they came from). The list as it was
 is kept in `runs/before-*.json`; **More → Undo the last run** puts it back. `python -m sprinto_leads keep-previous`
 merges an earlier list back in once, for a run made before runs added to the list. A run that finds nothing, or whose model calls all fail, leaves the list as it was.
 
@@ -233,7 +233,6 @@ Each run saves a `trace` in `leads.json`: every step in order, with its time and
 - the fields and score;
 - the contact found and how their email was found.
 
-**Play the research** at the top of the dashboard replays a saved run in about 30 seconds: the headline cut, then the top three leads (pages read, quotes, points, decision-maker) and one disqualified company. It builds the steps from the saved leads, their pages and `rubric1_dropped`, so it also works for runs saved before the trace existed. It fetches nothing.
 
 ### A bounced calendar invite
 
@@ -291,6 +290,15 @@ This is hybrid search in the structured plus keyword sense. It does not use sema
 
 Before/after examples are chosen the same way: same segment and rung first, then the most recent.
 
+## The live page
+
+One screen with the eight things the judges look for: ICP-fit companies with reasons, sources and contact; review and
+send; counters (emails, replies, meetings, average reply time); conversations; the agent's reading of the last reply
+(label, reason, exact words, checked to be in the reply); the action log, silences included; meetings in IST; and the
+disagreement score, the share of each draft you changed. It checks for changes every second. Reply time runs from the
+email reaching Gmail to the agent's answer. A run that leaves fewer than 3 qualified companies to email looks at up to
+10 more by itself.
+
 ## Evals
 
 `python -m sprinto_leads evals` runs 105 cases (`sprinto_leads/eval_cases.json`: input, expected behaviour, assertion,
@@ -304,9 +312,9 @@ data, `--case ID` runs one.
 - `LEADS_PUBLIC=1`: the dashboard opens with no login (the brief requires it). Anyone with the link can see
   the leads and press every button, so share the link only with the judges.
 - Every email goes to `info@dayoneconsulting.in`, hard-coded in `config.RECIPIENT`, whatever the To field
-  says; the page shows the real contact that was found and the inbox it sends to, and `Gmail.send` refuses any
+  says; the page shows the real contact that was found (the inbox is under the **Live** status), and `Gmail.send` refuses any
   other address. `LEADS_REHEARSAL_INBOX=<address>` (or the older `LEADS_DEMO_RECIPIENT`) sends to your own
-  inbox instead while rehearsing, with a red banner; delete it before the demo. Opt-outs then count per company, not per
+  inbox instead while rehearsing, and the status at the top right reads **Rehearsal**; delete it before the demo. Opt-outs then count per company, not per
   address, so one "unsubscribe" in the shared inbox stops only that company; each company keeps its own
   HubSpot contact (the person found). Both inboxes count as test addresses, so their threads can be reset.
 

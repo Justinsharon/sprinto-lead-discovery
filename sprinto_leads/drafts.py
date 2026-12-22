@@ -88,6 +88,12 @@ def write_draft(lead: dict, llm, lessons: list[dict], examples: list[dict], less
     subject, body = str(res.get("subject") or "").strip(), str(res.get("body") or "").strip()
     if not body:
         raise ValueError("model returned an empty draft")
+    if lead["company"].lower() not in body.lower():       # the brief: every email names the company it is for
+        again = llm.json(prompt + f"\nThe body must name {lead['company']}.", SYSTEM, model=config.MODEL_SMART, max_tokens=900)
+        if lead["company"].lower() in str(again.get("body") or "").lower():
+            subject, body = str(again.get("subject") or subject).strip(), str(again["body"]).strip()
+    if lead["company"].lower() not in subject.lower():
+        subject = f"{lead['company']}: {subject}" if subject else lead["company"]
     p = personalization(subject + " " + body, facts)
     return {"subject": subject, "body": body, "personalization": p["score"], "facts_used": p["facts_used"],
             "lessons_version": lessons_version, "lessons_applied": [l["id"] for l in lessons],

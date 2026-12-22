@@ -42,6 +42,7 @@ def test_a_second_run_reads_and_sorts_only_new_headlines_and_brings_new_companie
     monkeypatch.setattr(pipeline, "draft_pending", lambda *a, **k: 0)
     monkeypatch.setattr(pipeline, "resolve", lambda r, f, l: {"company": r["company"], "domain": r["company"].lower() + ".test", "news": {}})
     monkeypatch.setattr(pipeline, "research", lambda t, f, l: {**t, "verdict": "drop", "score": {"total": 10}, "fields": {}, "pages": []})
+    monkeypatch.setattr(config, "EXTRA_PASSES", 0)
     f, m = Feed(), Model()
     go = lambda: json.loads(pipeline.run(tmp_path, 2, 30, keep=True, fetcher=f, llm=m, hunter=H()).read_text())
     first = {l["company"] for l in go()["leads"]}
@@ -67,3 +68,17 @@ def test_a_failed_refresh_keeps_the_research_that_worked():
     prev = {"generated_at": "t0", "leads": [{"company": "A", "domain": "a.test", "verdict": "qualify", "score": {"total": 80}}]}
     out = keep_previous({"leads": [{"company": "A", "domain": "a.test", "verdict": "unresolved", "score": None}]}, prev)
     assert [l["verdict"] for l in out["leads"]] == ["qualify"] and out["leads"][0]["carried_from"] == "t0"
+
+
+def test_fewer_than_three_qualified_starts_another_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "FEEDS", {"f": "https://feed.test/"})
+    monkeypatch.setattr(config, "EXTRA_COMPANIES", 2)
+    monkeypatch.setattr(pipeline, "draft_pending", lambda *a, **k: 0)
+    monkeypatch.setattr(pipeline, "resolve", lambda r, f, l: {"company": r["company"], "domain": r["company"].lower() + ".test", "news": {}})
+    monkeypatch.setattr(pipeline, "study", lambda t, f, l, h: {**t, "verdict": "qualify", "score": {"total": 80}, "fields": {}, "pages": [], "contact": {"name": "A B"}})
+    go = lambda n: json.loads(pipeline.run(tmp_path, n, 30, keep=True, fetcher=Feed(), llm=Model(), hunter=H()).read_text())["leads"]
+    assert len(go(1)) == 3                       # 1 asked for, 2 more to reach three
+    assert len(go(1)) == 4                       # three are ready on the list already: no extra pass
+    sent = {l["domain"]: {"status": "sent"} for l in json.loads((tmp_path / "leads.json").read_text())["leads"]}
+    (tmp_path / "drafts.json").write_text(json.dumps(sent))
+    assert len(go(1)) == 6                       # emailed ones no longer count: it goes on until the news runs out

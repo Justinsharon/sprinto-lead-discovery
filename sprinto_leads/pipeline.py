@@ -69,6 +69,23 @@ def study(t: dict, fetcher, llm, hunter) -> dict:
     return lead
 
 
+def ready_to_email(out_dir: Path, leads: list[dict], keep: bool) -> int:
+    """Qualified companies with a contact that were not emailed yet: this run's, plus the ones kept from before."""
+    ok = {l["domain"] for l in leads if l.get("verdict") == "qualify" and l.get("contact")}
+    seen = {l.get("domain") for l in leads}
+    if keep:
+        try:
+            old = json.loads((out_dir / "leads.json").read_text()).get("leads") or []
+        except (OSError, ValueError):
+            old = []
+        ok |= {l["domain"] for l in old if l.get("verdict") == "qualify" and l.get("contact") and l.get("domain") not in seen}
+    try:
+        drafts = json.loads((out_dir / "drafts.json").read_text())
+    except (OSError, ValueError):
+        drafts = {}
+    return sum(1 for d in ok if (drafts.get(d) or {}).get("status") != "sent")
+
+
 def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None = None, keep: bool = False,
         fetcher=None, llm=None, targets: list[dict] | None = None, extra: dict | None = None,
         hunter=None) -> Path:
@@ -76,6 +93,7 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
     hunter = hunter or Hunter()
     started = datetime.now(timezone.utc)
     TRACE.clear()
+    backlog, find_sites = [], None          # companies that passed Rubric 1 but were not researched yet
     discovery = {"mode": "domains" if domains else "funding_feeds"}
 
     if targets is not None:   # injected (tests, demo)
@@ -124,11 +142,22 @@ def run(out_dir: Path, max_companies: int, days: int, domains: list[str] | None 
             log(f"  {t['company']}: domain {t['domain'] or 'NOT FOUND'}", "resolve", t["company"],
                 headline=(t.get("news") or {}).get("headline"), domain_source=t.get("domain_source"))
             return t
-        with ThreadPoolExecutor(config.WORKERS) as ex:
-            targets = list(ex.map(find_site, kept[:max_companies]))
+        def find_sites(rows):
+            with ThreadPoolExecutor(config.WORKERS) as ex:
+                return list(ex.map(find_site, rows))
+        targets, backlog = find_sites(kept[:max_companies]), kept[max_companies:]
 
-    with ThreadPoolExecutor(config.WORKERS) as ex:     # the companies at once: the slowest sets the time
-        leads = list(ex.map(lambda t: study(t, fetcher, llm, hunter), targets[:max_companies]))
+    def study_all(ts):
+        with ThreadPoolExecutor(config.WORKERS) as ex:     # the companies at once: the slowest sets the time
+            return list(ex.map(lambda t: study(t, fetcher, llm, hunter), ts))
+    leads = study_all(targets[:max_companies])
+    for _ in range(config.EXTRA_PASSES):
+        have = ready_to_email(out_dir, leads, keep)
+        if have >= config.MIN_QUALIFIED or not backlog:
+            break
+        more, backlog = backlog[:config.EXTRA_COMPANIES], backlog[config.EXTRA_COMPANIES:]
+        log(f"only {have} qualified companies ready to email, {config.MIN_QUALIFIED} needed: another pass over {len(more)} more")
+        leads += study_all(find_sites(more))
 
     rank(leads)
     report = {
