@@ -5,87 +5,89 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sprinto outreach agent</title>
 <style>
+@font-face { font-family: Onest; src: url(fonts/onest-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Onest; src: url(fonts/onest-latin-ext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
 .viz-root {
   color-scheme: light;
-  --surface-0: #f5f6f8; --surface-1: #ffffff; --surface-2: #eff1f4; --border: #dfe3e8;
-  --text-primary: #14181f; --text-secondary: #565f6c; --text-faint: #6b7480;
-  --track: #e3e7ec; --accent: #1f5fd0; --accent-soft: #e9f0fd; --on-accent: #ffffff;
-  --s1: #1f5fd0; --s2: #d9611e; --s3: #1f5fd0;
-  --good: #12924a; --warning: #d99a06; --serious: #d9703a; --critical: #cf3a3b;
-  --good-text: #0b6b35; --warning-text: #805600; --critical-text: #b02a2b;
+  --surface-0: #f0f0f2; --surface-1: #ffffff; --surface-2: #f4f4f6; --border: #e6e6ea;
+  --text-primary: #141416; --text-secondary: #5c5c64; --text-faint: #7a7a83;
+  --track: #e2e2e7; --hatch: #cfcfd6; --accent: #d0284f; --accent-soft: #fdeef2; --on-accent: #ffffff; --ink: #141416; --on-ink: #ffffff;
+  --good: #12924a; --warning: #d99a06; --critical: #c4302b; --info: #3a63c8;
+  --good-text: #0b6b35; --warning-text: #7a5300; --critical-text: #a8261f; --info-text: #2c4ea6;
 }
-@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root {
-  color-scheme: dark;
-  --surface-0: #101318; --surface-1: #181c22; --surface-2: #222831; --border: #303741;
-  --text-primary: #eef1f5; --text-secondary: #a8b1bd; --text-faint: #8f99a6;
-  --track: #2d343e; --accent: #7aa8ff; --accent-soft: #1d2a42; --on-accent: #0d1420; --s1: #7aa8ff; --s2: #f0925c; --s3: #7aa8ff;
-  --good: #3cc47a; --good-text: #5fd796; --warning-text: #f3c04e; --critical-text: #ff8c8c; } }
 :root[data-theme="dark"] .viz-root {
   color-scheme: dark;
-  --surface-0: #101318; --surface-1: #181c22; --surface-2: #222831; --border: #303741;
-  --text-primary: #eef1f5; --text-secondary: #a8b1bd; --text-faint: #8f99a6;
-  --track: #2d343e; --accent: #7aa8ff; --accent-soft: #1d2a42; --on-accent: #0d1420; --s1: #7aa8ff; --s2: #f0925c; --s3: #7aa8ff;
-  --good: #3cc47a; --good-text: #5fd796; --warning-text: #f3c04e; --critical-text: #ff8c8c; }
+  --surface-0: #0e0e10; --surface-1: #19191c; --surface-2: #232327; --border: #303036;
+  --text-primary: #f3f3f5; --text-secondary: #ababb4; --text-faint: #8e8e98;
+  --track: #303036; --hatch: #4a4a53; --accent: #e8486e; --accent-soft: #3a1a24; --on-accent: #ffffff; --ink: #f3f3f5; --on-ink: #141416;
+  --good: #3cc47a; --info: #7f9ff0; --good-text: #5fd796; --warning-text: #f3c04e; --critical-text: #ff938c; --info-text: #a9bff8; }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body.viz-root { background: var(--surface-0); color: var(--text-primary); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  min-height: 100dvh; display: flex; flex-direction: column; }
-a { color: var(--accent); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+body.viz-root { background: var(--surface-0); color: var(--text-primary); font: 14px/1.45 Onest, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100dvh; display: grid; grid-template-columns: 108px minmax(0, 1fr); }
+a { color: inherit; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 h1, h2, h3, p { margin: 0; }
-button, .btn { font: inherit; font-weight: 550; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 8px; padding: 6px 12px; min-height: 34px;
+button, .btn { font: inherit; font-weight: 550; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 999px; padding: 6px 14px; min-height: 34px;
   cursor: pointer; touch-action: manipulation; transition: background-color 150ms, border-color 150ms; text-decoration: none; display: inline-flex; align-items: center; }
 button:hover, .btn:hover { background: var(--surface-2); border-color: var(--text-faint); } button:disabled { opacity: .55; cursor: default; }
 .btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); } .btn-primary:hover { background: var(--accent); filter: brightness(.92); border-color: var(--accent); }
 .quiet { border-color: transparent; background: none; color: var(--text-secondary); padding: 6px 8px; }
-.txt { border: 0; background: none; padding: 0; min-height: 24px; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; } .txt:hover { background: none; }
+.txt { border: 0; background: none; padding: 0; min-height: 24px; color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; } .txt:hover { background: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input, textarea, select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+input, textarea, select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px; }
 [hidden] { display: none !important; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sub { color: var(--text-secondary); font-size: 13px; } .bad-t { color: var(--critical-text); } .num, time { font-variant-numeric: tabular-nums; }
 
-header { display: flex; align-items: center; gap: 12px 28px; padding: 9px 20px; background: var(--surface-1); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-header h1 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+/* the pages */
+.rail { position: sticky; top: 0; height: 100dvh; background: var(--surface-1); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 0; }
+.rail b { font-size: 16px; font-weight: 750; letter-spacing: -.03em; margin-bottom: 12px; }
+.rail a { display: grid; justify-items: center; gap: 3px; width: 100%; padding: 4px 0; font-size: 13px; font-weight: 500; color: var(--text-secondary); text-decoration: none; }
+.rail a span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; transition: background-color 150ms; } .rail svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.rail a:hover span { background: var(--surface-2); } .rail a[aria-current] { color: var(--text-primary); font-weight: 650; } .rail a[aria-current] span { background: var(--accent); color: var(--on-accent); }
+header { display: flex; align-items: center; gap: 10px 28px; padding: 10px 20px 0; min-height: 56px; flex-wrap: wrap; }
+header h1 { font-size: 24px; font-weight: 700; letter-spacing: -.035em; }
 .counters { display: flex; gap: 0 26px; list-style: none; margin: 0 auto; padding: 0; } .counters li { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; color: var(--text-secondary); }
-.counters b { font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.counters b { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+body:not([data-page="live"]) .counters { visibility: hidden; height: 0; }
 .right { display: flex; gap: 2px; align-items: center; }
 .menu { position: relative; } .menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-weight: 550; padding: 6px 10px; min-height: 34px; border-radius: 8px; }
-.menu > summary::-webkit-details-marker { display: none; } .menu > summary:hover { background: var(--surface-2); }
+.menu > summary::-webkit-details-marker { display: none; } .menu > summary:hover { background: var(--surface-1); }
 .menu i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); } .menu i.warn { background: var(--warning); } .menu i.bad { background: var(--critical); }
 .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 300px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 4px rgb(10 20 40 / .06), 0 14px 34px rgb(10 20 40 / .14);
   padding: 12px 14px; display: grid; gap: 8px; } .pop p { overflow-wrap: anywhere; } .pop > button { justify-content: flex-start; } .pop label { display: flex; gap: 9px; align-items: center; font-weight: 600; min-height: 28px; cursor: pointer; }
 
 /* one screen: companies and the email on top, conversations under them, what the agent thought and did along the bottom */
-main { flex: none; width: 100%; max-width: 1680px; margin: 0 auto; padding: 12px 20px 14px; display: grid; gap: 12px; min-height: 700px; height: calc(100dvh - 53px);
-  grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: minmax(250px, 1.05fr) minmax(220px, 1fr) minmax(180px, .76fr);
+#p-live { width: 100%; max-width: 1760px; margin: 0 auto; padding: 8px 20px 14px; display: grid; gap: 12px; min-height: 700px; height: calc(100dvh - 56px);
+  grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: minmax(262px, 1.05fr) minmax(200px, .9fr) minmax(186px, .78fr);
   grid-template-areas: "fit fit fit fit fit fit fit fit fit fit fit fit fit fit fit fit mail mail mail mail mail mail mail mail"
     "list list list list list talk talk talk talk talk talk talk talk talk talk talk mail mail mail mail mail mail mail mail"
     "read read read read read read log log log log log log log log meet meet meet meet meet dis dis dis dis dis"; }
-.p { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-.p > .h { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 14px 7px; min-height: 44px; } .p h2 { font-size: 15px; font-weight: 650; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .p > .h .sp { flex: 1; }
-.p > .b { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 12px; overscroll-behavior: contain; }
+.p { background: var(--surface-1); border-radius: 20px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.p > .h { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px 6px; min-height: 46px; } .p h2 { font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .p > .h .sp { flex: 1; }
+.p > .b { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 14px; overscroll-behavior: contain; }
 #fit { grid-area: fit; } #mail { grid-area: mail; } #list { grid-area: list; } #talk { grid-area: talk; } #read { grid-area: read; } #log { grid-area: log; } #meet { grid-area: meet; } #dis { grid-area: dis; }
 .empty { color: var(--text-secondary); padding: 4px 0; }
 
 table { width: 100%; border-collapse: collapse; } th { text-align: left; font-weight: 500; font-size: 13px; color: var(--text-secondary); padding: 0 12px 6px 0; white-space: nowrap; position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
 td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
-#fit .b { padding: 0; } #fit th:first-child, #fit td:first-child { padding-left: 14px; }
-#fit table { table-layout: fixed; } #fit tbody tr { cursor: pointer; } #fit tbody tr:hover { background: var(--surface-2); } #fit tr[aria-selected="true"], #fit tbody tr[aria-selected="true"]:hover { background: var(--accent-soft); }
+#fit .b { padding: 0; } #fit th:first-child, #fit td:first-child { padding-left: 16px; }
+#fit table { table-layout: fixed; } #fit tbody tr { cursor: pointer; } #fit tbody tr:hover { background: var(--surface-2); } #fit tr[aria-selected="true"], #fit tbody tr[aria-selected="true"]:hover { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
 .co { border: 0; background: none; padding: 0; min-height: 24px; font-weight: 650; text-align: left; display: block; } .co:hover { background: none; }
-.why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .why a, .why span { color: inherit; } #fit td { padding-top: 6px; padding-bottom: 6px; line-height: 20px; } #fit .co, #fit .txt { min-height: 20px; line-height: 20px; } .why a { text-decoration-color: var(--text-faint); } .why a:hover { color: var(--accent); }
+.why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .why a, .why span { color: inherit; } #fit td { padding-top: 6px; padding-bottom: 6px; line-height: 20px; } #fit .co, #fit .txt { min-height: 20px; line-height: 20px; } .why a { text-decoration-color: var(--text-faint); } .why a:hover { text-decoration-color: currentColor; }
 .run { padding: 0 14px 8px; display: flex; gap: 12px; align-items: baseline; } .run b { font-variant-numeric: tabular-nums; } .run .now { flex: 1; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctl { display: flex; gap: 6px; }
-.tag { display: inline-block; font-size: 13px; font-weight: 550; padding: 1px 8px; border-radius: 6px; white-space: nowrap; background: var(--surface-2); color: var(--text-secondary); }
+.tag { display: inline-block; font-size: 13px; font-weight: 550; padding: 1px 9px; border-radius: 999px; white-space: nowrap; background: var(--surface-2); color: var(--text-secondary); }
 .tag.good { background: color-mix(in srgb, var(--good) 15%, var(--surface-1)); color: var(--good-text); } .tag.warn { background: color-mix(in srgb, var(--warning) 20%, var(--surface-1)); color: var(--warning-text); }
-.tag.info { background: var(--accent-soft); color: var(--accent); } .tag.bad { background: color-mix(in srgb, var(--critical) 13%, var(--surface-1)); color: var(--critical-text); }
+.tag.info { background: color-mix(in srgb, var(--info) 13%, var(--surface-1)); color: var(--info-text); } .tag.bad { background: color-mix(in srgb, var(--critical) 13%, var(--surface-1)); color: var(--critical-text); }
 
 #mail .b { display: flex; flex-direction: column; gap: 8px; } #mail input, #mail textarea { width: 100%; } #mail textarea { flex: 1; min-height: 150px; resize: none; line-height: 1.55; } #mail [readonly] { background: var(--surface-2); }
 #mail input { font-weight: 600; } .foot { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; } .foot .sub { margin-left: auto; }
 
-.conv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 7px 8px; font-weight: 400; background: none; }
+.conv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 7px 10px; font-weight: 400; background: none; }
 .conv b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .conv .sub { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .conv .tag { grid-column: 2; grid-row: 1 / 3; }
-.conv[aria-current] { background: var(--accent-soft); } .conv[aria-current] .tag { background: var(--surface-1); } #list .b { padding: 0 6px 8px; } #list .empty { padding: 4px 8px; }
+.conv[aria-current], .conv[aria-current]:hover { background: var(--ink); color: var(--on-ink); } .conv[aria-current] .sub { color: inherit; opacity: .75; } #list .b { padding: 0 6px 8px; } #list .empty { padding: 4px 8px; }
 .m { border-top: 1px solid var(--border); padding: 7px 0 9px; } .m:first-child { border-top: 0; padding-top: 0; } .m .by { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text-secondary); } .m .by b { color: var(--text-primary); font-weight: 600; }
-.m.them { background: var(--surface-2); border-radius: 8px; border-top: 0; padding: 8px 10px; margin: 0 -2px 8px; } .m.them + .m { border-top: 0; }
+.m.them { background: var(--surface-2); border-radius: 12px; border-top: 0; padding: 8px 10px; margin: 0 -2px 8px; } .m.them + .m { border-top: 0; }
 .m .tx { white-space: pre-wrap; overflow-wrap: anywhere; } .m .tx.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
 .act { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; } .act textarea { min-height: 120px; }
 .kv { display: grid; gap: 1px; margin-bottom: 9px; } .kv > span:first-child { font-size: 13px; color: var(--text-secondary); } blockquote { margin: 0; font-weight: 550; } 
@@ -94,32 +96,61 @@ td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border); vertical-alig
 .isnew { animation: rise 280ms cubic-bezier(.16, 1, .3, 1); } @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); color: var(--text-primary); width: min(860px, 94vw); max-height: 86dvh; padding: 0; box-shadow: 0 24px 60px rgb(10 20 40 / .28); overflow: auto; overscroll-behavior: contain; } dialog::backdrop { background: rgb(10 15 25 / .45); }
-dialog .dh { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-1); z-index: 2; } dialog .dh h2 { flex: 1; font-size: 18px; } dialog .db { padding: 16px 20px 22px; } dialog h3 { font-size: 15px; margin: 22px 0 8px; } dialog h3:first-child { margin-top: 0; } dialog th { position: static; }
+dialog .dh { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-1); z-index: 2; } dialog .dh h2 { flex: 1; font-size: 18px; } dialog .db { padding: 16px 20px 22px; } dialog h3 { font-size: 15px; margin: 22px 0 8px; } dialog h3:first-child, .evid > h3:first-child { margin-top: 0; } dialog th { position: static; }
 .proofs { list-style: none; margin: 0; padding: 0; } .proofs li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); } .proofs li:first-child { border: 0; padding-top: 0; } .proofs .pt { font-weight: 650; color: var(--good-text); } .proofs .zero { color: var(--text-secondary); } .proofs .zero .pt { color: var(--text-secondary); font-weight: 400; } .proofs .lb { font-weight: 600; } .q { color: var(--text-secondary); }
 .runlog { font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.funnel { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; align-items: center; } .funnel .row { display: flex; align-items: center; gap: 8px; } .funnel .fb { height: 14px; border-radius: 0 4px 4px 0; background: var(--accent); min-width: 2px; } .funnel .n { font-weight: 650; } .funnel .cv, .cal, .top, .why2, .targets .why { color: var(--text-secondary); font-size: 13px; } .cal, .top { margin: 8px 0; } .funnel .sep { display: none; }
-#toast { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 30; max-width: 92vw; background: var(--text-primary); color: var(--surface-1); padding: 9px 14px; border-radius: 10px; } #toast:empty { display: none; }
+#toast:empty { display: none; }
+.page { max-width: 1760px; margin: 0 auto; padding: 8px 20px 24px; display: grid; gap: 12px; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+.w12 { grid-column: span 12; } .w8 { grid-column: span 8; } .w7 { grid-column: span 7; } .w5 { grid-column: span 5; } .w4 { grid-column: span 4; } .stretch { align-self: stretch; }
+.tiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--surface-1); border-radius: 20px; padding: 14px 16px; min-width: 0; color: var(--text-secondary); text-align: left; } .tile b { display: block; color: var(--text-primary); font-size: 34px; line-height: 1.2; font-weight: 700; letter-spacing: -.045em; font-variant-numeric: tabular-nums; white-space: nowrap; } .tile b i { font-style: normal; color: var(--text-faint); font-weight: 600; } .tile .sub { display: block; }
+.tile.big { grid-column: span 2; } .tile.big b { font-size: 46px; line-height: 1.1; } .tile.big b em { font: 600 14px/1 Onest, sans-serif; letter-spacing: 0; vertical-align: middle; background: var(--accent); color: var(--on-accent); padding: 5px 10px; border-radius: 999px; margin-left: 8px; }
+.tile.hot { box-shadow: inset 0 0 0 2px var(--accent); } .tile.black { background: var(--ink); color: var(--on-ink); border: 0; border-radius: 20px; font-weight: 400; display: block; } .tile.black:hover { background: var(--ink); filter: brightness(1.15); } .tile.black b { color: inherit; font-size: 24px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; } .tile.black .sub { color: inherit; opacity: .78; }
+.bars { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 7px 14px; align-items: center; } .bars .row { display: flex; align-items: center; gap: 9px; border-radius: 6px; }
+.bars .fb { height: 20px; border-radius: 3px 8px 8px 3px; background: var(--accent); min-width: 3px; flex: none; } .bars .fb.h { background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 7px), var(--surface-2); } .bars .n { font-weight: 700; font-variant-numeric: tabular-nums; } .bars .cv { color: var(--text-secondary); font-size: 13px; } .bars .barw { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding-right: 84px; } .bars .barw .n, .bars .barw .cv { flex: none; }
+.lead { margin-bottom: 12px; color: var(--text-secondary); } .lead b { color: var(--text-primary); }
+.chart svg { display: block; overflow: visible; } .chart text { fill: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; } .chart .hit { fill: transparent; } .chart .hit:hover + circle, .chart .hit:focus-visible + circle { r: 6px; } .chart .hit:focus { outline: none; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .pills button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); } .pills input { margin-left: auto; width: 240px; border-radius: 999px; }
+.t { table-layout: fixed; } .t th { padding-top: 2px; } .t tbody tr[data-open] { cursor: pointer; } .t tbody tr[data-open]:hover { background: var(--surface-2); } .t th:first-child, .t td:first-child { padding-left: 16px; } .t td:last-child, .t th:last-child { padding-right: 16px; } .p > .b.flush { padding-left: 0; padding-right: 0; }
+.sig { display: flex; gap: 2px; height: 14px; margin: 4px 0 3px; } .sig i { border-radius: 3px; background: repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 5px), var(--surface-2); } .sig i.on { background: var(--accent); }
+.sc { font-size: 18px; font-weight: 700; letter-spacing: -.03em; }
+.res { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); } .res:first-child { border: 0; padding-top: 0; } .res > .sc { grid-row: 1 / 3; grid-column: 2; }
+.lsn { list-style: none; margin: 0; padding: 0; } .lsn li { display: grid; align-items: start; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); } .lsn li:first-child { border: 0; padding-top: 0; }
+.grp td { background: var(--surface-2); font-weight: 650; } #p-evals .tag { margin-bottom: 2px; }
+#p-conversations { height: calc(100dvh - 56px); min-height: 620px; align-items: stretch; grid-template-columns: minmax(220px, .8fr) minmax(0, 2fr) minmax(280px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "list talk read" "list talk hist" "list talk meet"; } #hist { grid-area: hist; } #p-conversations #meet { max-height: 230px; }
+#p-overview #log, #p-overview #meet { grid-area: auto; } #p-overview #log { max-height: 520px; } .col { grid-column: span 5; display: grid; gap: 12px; }
+#drawer { margin: 0 0 0 auto; width: min(720px, 100vw); height: 100dvh; max-height: none; border: 0; border-radius: 24px 0 0 24px; } #drawer[open] { display: flex; flex-direction: column; overflow: hidden; } #drawer .top { padding: 18px 22px 0; border-bottom: 1px solid var(--border); } #drawer .top > div:first-child { display: flex; align-items: start; gap: 10px; } #drawer h2 { font-size: 26px; font-weight: 700; letter-spacing: -.035em; flex: 1; }
+.tabs { display: flex; gap: 4px; margin-top: 10px; } .tabs button { border: 0; border-radius: 0; background: none; padding: 8px 10px; color: var(--text-secondary); border-bottom: 3px solid transparent; } .tabs button[aria-selected="true"] { color: var(--text-primary); border-color: var(--accent); }
+#dbody { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 24px; display: flex; flex-direction: column; } #dbody > #mailb { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 0; overflow: visible; } #dbody #mailb textarea { min-height: 340px; flex: 1; resize: none; line-height: 1.55; } #dbody #mailb input { font-weight: 600; }
+#tip { position: fixed; z-index: 40; pointer-events: none; background: var(--ink); color: var(--on-ink); font-size: 13px; padding: 6px 10px; border-radius: 10px; max-width: 280px; margin: 0; border: 0; inset: auto; } #tip:empty { display: none; }
+#toast { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 30; max-width: 92vw; background: var(--ink); color: var(--on-ink); padding: 9px 16px; border-radius: 999px; }
 
-@media (max-width: 1180px) { .counters { gap: 0 18px; order: 3; flex-basis: 100%; } main { height: auto; } .right { margin-left: auto; } }
+.right { margin-left: auto; } .counters + .right { margin-left: 0; }
+@media (max-width: 1240px) { .counters { gap: 0 18px; order: 3; flex-basis: 100%; } #p-live { height: auto; } .right { margin-left: auto !important; } .w8, .w7, .w5, .w4, .col { grid-column: span 12; } #p-conversations { grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "list talk" "read talk" "hist talk"; } #p-conversations #meet { display: none; } }
 @media (max-width: 900px) {
-  main { display: flex; flex-direction: column; min-height: 0; padding: 10px; } .p { max-height: 520px; flex: none; } #mail textarea { min-height: 260px; } header { padding: 9px 12px; } .counters { flex-wrap: wrap; justify-content: space-between; margin: 0; }
+  body.viz-root { display: block; } .rail { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 8px 10px; gap: 4px; } .rail b { margin: 0 8px 0 4px; } .rail a { display: flex; width: auto; padding: 0 14px 0 2px; gap: 2px; border-radius: 999px; flex: none; min-height: 44px; align-items: center; }
+  #p-live, .page, #p-conversations { display: flex; flex-direction: column; align-items: stretch; min-height: 0; height: auto; padding: 10px; } .p { max-height: 520px; flex: none; } .tiles { grid-template-columns: 1fr 1fr; } .tile b { font-size: 28px; } .page .p { max-height: none; } #p-conversations #meet { display: flex; }
+  .t, .t tbody, .t tr, .t td { display: block; } .t thead, .t colgroup { display: none; } .t tr { border-top: 1px solid var(--border); padding: 8px 0; } .t td, .t td:first-child, .t td:last-child { border: 0; padding: 2px 16px; } .pills input { width: 100%; } #drawer { border-radius: 0; } .bars { grid-template-columns: 1fr; gap: 3px; } .lsn li { grid-template-columns: 1fr auto; } .lsn li > :first-child { display: none; } .rail a span { width: 34px; height: 34px; } #mail textarea { min-height: 260px; } header { padding: 9px 12px; } .counters { flex-wrap: wrap; justify-content: space-between; margin: 0; }
   #fit table, #fit tbody, #fit tr, #fit td { display: block; } #fit thead, #fit colgroup { display: none; } #fit tr { padding: 8px 14px; border-top: 1px solid var(--border); } #fit td, #fit td:first-child { border: 0; padding: 1px 0; } button, .btn, .conv { min-height: 44px; } .co, .txt { min-height: 28px; } input, textarea, select { font-size: 16px; } .p > .h { flex-wrap: wrap; } #dis svg { min-height: 110px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body class="viz-root">
+<nav class="rail" aria-label="Pages"><b>Sprinto</b><a href="#live" data-nav="live"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11.3 11.3 0 0 0 0 16M20 4a11.3 11.3 0 0 1 0 16"/></svg></span>Live</a><a href="#overview" data-nav="overview"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></svg></span>Overview</a><a href="#companies" data-nav="companies"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3v17M12 9h8v11M3 20h18M8 8v.01M8 12v.01M8 16v.01M16 13v.01M16 16v.01"/></svg></span>Companies</a><a href="#conversations" data-nav="conversations"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></span>Conversations</a><a href="#metrics" data-nav="metrics"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M9 16v-5M13 16V8M17 16v-3"/></svg></span>Metrics</a><a href="#evals" data-nav="evals"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H6v15h12V5h-3M9 13l2 2 4-4"/></svg></span>Evals</a></nav>
+<div class="app">
 <header>
-  <h1>Sprinto outreach agent</h1>
+  <h1 id="title">Live</h1>
   <ul class="counters" id="counters" aria-label="Counters"></ul>
   <div class="right"><div id="sysbox"></div>
     <details class="menu" id="more"><summary>More</summary><div class="pop">
-      <button id="openresults">Results and lessons</button><button id="openlog">Research log</button><button id="csv">Export leads (CSV)</button>
+      <button id="openlog">Research log</button><button id="csv">Export leads (CSV)</button>
       <a class="btn" href="/api/companies.csv" download>Export every company found</a><button id="reset">Clear this conversation…</button><button id="runback">Undo the last research run…</button><button id="theme">Light / dark</button></div></details></div>
 </header>
 <main>
+<div id="p-live">
   <section class="p" id="fit" aria-label="ICP-fit companies"><div class="h"><h2>ICP-fit companies</h2><button class="quiet" id="morefit" hidden></button><span class="sp"></span><div class="ctl" id="ctl"></div></div>
-    <div id="live" role="status"></div><div class="b"><table><colgroup><col style="width:13%"><col style="width:40%"><col style="width:12%"><col style="width:12%"><col style="width:23%"></colgroup>
+    <div id="live" role="status"></div><div class="b"><table><colgroup><col style="width:14%"><col style="width:35%"><col style="width:12%"><col style="width:13%"><col style="width:26%"></colgroup>
       <thead><tr><th>Company</th><th>Why it fits</th><th>Contact</th><th>Designation</th><th>Email</th></tr></thead><tbody id="rows"></tbody></table></div></section>
   <section class="p" id="mail" aria-label="Review and send"><div class="h"><h2>Review and send</h2><span class="sp"></span><span id="mailst"></span></div><div class="b" id="mailb"></div></section>
   <section class="p" id="list" aria-label="Conversations"><div class="h"><h2>Conversations</h2></div><div class="b" id="convs"></div></section>
@@ -128,7 +159,38 @@ dialog .dh { display: flex; align-items: center; gap: 12px; padding: 14px 20px; 
   <section class="p" id="log" aria-label="Action log"><div class="h"><h2>Action log</h2></div><div class="b"><ol class="log" id="actions"></ol></div></section>
   <section class="p" id="meet" aria-label="Meetings"><div class="h"><h2>Meetings</h2></div><div class="b" id="meetings"></div></section>
   <section class="p" id="dis" aria-label="Disagreement score"><div class="h"><h2>Disagreement score</h2></div><div class="b" id="disb"></div></section>
+</div>
+<div class="page" id="p-overview" hidden>
+  <div class="tiles" id="kpis"></div>
+  <section class="p w7 stretch"><div class="h"><h2>From news to meeting</h2></div><div class="b" id="funnel"></div></section>
+  <section class="p w5 stretch"><div class="h"><h2>Why companies were ruled out</h2></div><div class="b" id="outs"></div></section>
+  <section class="p w7"><div class="h"><h2>Latest research</h2><span class="sp"></span><a href="#companies">See all</a></div><div class="b" id="latest"></div></section>
+  <div class="col" id="ov-col"></div>
+</div>
+<div class="page" id="p-companies" hidden>
+  <div class="pills w12"><span class="pills" id="cofilter"></span><label class="sr" for="cosearch">Search companies</label><input id="cosearch" type="search" placeholder="Search…" autocomplete="off"></div>
+  <section class="p w12"><div class="b flush" style="padding-top:12px"><table class="t"><colgroup><col style="width:20%"><col style="width:22%"><col style="width:23%"><col style="width:15%"><col style="width:20%"></colgroup>
+    <thead><tr><th>Company</th><th>Verdict</th><th>ICP score</th><th>Contact</th><th>Email</th></tr></thead><tbody id="corows"></tbody></table></div></section>
+</div>
+<div class="page" id="p-conversations" hidden><section class="p" id="hist" aria-label="Steps in this conversation"><div class="h"><h2>Steps in this conversation</h2></div><div class="b" id="histb"></div></section></div>
+<div class="page" id="p-metrics" hidden>
+  <div class="tiles" id="mtiles"></div>
+  <section class="p w4"><div class="h"><h2>Disagreement score</h2></div><div class="b"><p class="lead">How much of each draft you changed. Lower is better.</p><div class="chart" id="c-dis"></div></div></section>
+  <section class="p w4"><div class="h"><h2>Personalisation</h2></div><div class="b"><p class="lead">Real company facts in each draft. Higher is better.</p><div class="chart" id="c-per"></div></div></section>
+  <section class="p w4"><div class="h"><h2>Lessons learned</h2></div><div class="b"><p class="lead">Rules picked up from your edits so far.</p><div class="chart" id="c-les"></div></div></section>
+  <section class="p w7"><div class="h"><h2>What it learned from you</h2></div><div class="b"><ol class="lsn" id="lessons"></ol></div></section>
+  <div class="col"><section class="p"><div class="h"><h2>Signals found in researched companies</h2></div><div class="b" id="sigs"></div></section>
+  <section class="p"><div class="h"><h2>Against the targets</h2></div><div class="b flush"><table class="t"><colgroup><col style="width:44%"><col style="width:14%"><col style="width:20%"><col style="width:22%"></colgroup><thead><tr><th>Metric</th><th>Now</th><th>Target</th><th>Status</th></tr></thead><tbody id="targets"></tbody></table></div></section></div>
+</div>
+<div class="page" id="p-evals" hidden>
+  <div class="tiles" id="etiles"></div>
+  <div class="pills w12"><span class="pills" id="efilter"></span><span class="pills" id="erun" style="margin-left:auto"></span></div>
+  <section class="p w12"><div class="b flush" style="padding-top:12px"><table class="t"><colgroup><col style="width:27%"><col style="width:22%"><col style="width:26%"><col style="width:9%"><col style="width:16%"></colgroup><thead><tr><th>Input</th><th>Expected</th><th>Check</th><th>Severity</th><th>Result</th></tr></thead><tbody id="erows"></tbody></table></div></section>
+</div>
 </main>
+</div>
+<dialog id="drawer" aria-labelledby="dname"><div class="top"><div><h2 id="dname"></h2><button id="dx">Close</button></div><div id="dsub"></div><div class="tabs" role="tablist" id="dtabs"></div></div><div id="dbody"></div></dialog>
+<div id="tip" role="tooltip"></div>
 <dialog id="dlg" aria-labelledby="dlgh"><div class="dh"><h2 id="dlgh"></h2><button id="dlgx">Close</button></div><div class="db" id="dlgb"></div></dialog>
 <div id="toast" role="status"></div>
 <script>
@@ -164,45 +226,6 @@ function changedPct(a, b) {
     for (let j = 1; j <= y.length; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] !== y[j - 1])));
     prev = cur; }
   return Math.round(1000 * prev[y.length] / Math.max(x.length, y.length)) / 10;
-}
-
-/* ---- funnel and targets ---- */
-const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "";
-function renderFunnel() {
-  const m = S.metrics;
-  if (!m) { $("#funnel").innerHTML = $("#targets").innerHTML = '<div class="empty">No metrics yet.</div>'; return; }
-  const F = Object.fromEntries(m.funnel.map((r) => [r.key, r]));
-  const fmt = (n) => n == null ? "—" : Number(n).toLocaleString();
-  // the two discovery steps are 10–20× bigger than the rest: show them as a line, so the bars stay readable
-  const top = `<div class="top"><b>${fmt(F.headlines.n)}</b> funding headlines read → <b>${fmt(F.rubric1.n)}</b> passed Rubric 1 (Series A–C, B2B)</div>`;
-  const steps = m.funnel.filter((r) => !["headlines", "rubric1"].includes(r.key));
-  const max = Math.max(1, steps[0].n || 0);
-  let prev = null;
-  const rows = steps.map((r) => {
-    const sep = r.key === "sent" ? '<div class="sep" aria-hidden="true"></div>' : "";
-    const w = r.n ? Math.max(1, 100 * r.n / max) : 0;
-    const cv = prev != null && prev > 0 ? pct(r.n, prev) : "";
-    prev = r.n;
-    return `${sep}<div class="lab" title="${esc(r.label)}">${esc(r.label)}</div><div class="row" data-tip="${esc(r.label)}: ${fmt(r.n)}${cv ? " · " + cv + " of the step before" : ""}">
-      <span class="fb ${r.n ? "" : "zero"}" style="width:${w ? w + "%" : "2px"}"></span><span class="n">${fmt(r.n)}</span><span class="cv">${cv}</span></div>`;
-  }).join("");
-  const s1 = m.sequence1;
-  const foot = `<div class="cal">Your reviews: ${s1.approved_as_is} approved as-is · ${s1.edited} edited · ${s1.rejected} rejected · ${s1.pending} waiting.
-    ${s1.reply_rate != null ? `Reply rate ${s1.reply_rate}% · positive ${s1.positive_rate}%.` : "Reply rate shows once you send."}</div>`;
-  $("#funnel").innerHTML = top + `<div class="funnel">${rows}</div>` + foot;
-
-  const val = (t) => t.value == null ? "—" : t.unit === "count" ? t.value : t.unit.startsWith("hours") ? `${t.value} h` : `${t.value}%`;
-  const pill = (t) => t.status === "met" ? '<span class="pill good">met</span>' : t.status === "missed" ? '<span class="pill bad">missed</span>' : '<span class="pill">no data yet</span>';
-  const trs = m.targets.map((t) => `<tr><td>${esc(t.name)}<div class="why">${t.kind}${t.n ? ` · from ${t.n}` : ""}${t.note ? " · " + esc(t.note) : ""}</div></td>
-    <td class="num">${val(t)}</td><td class="num faint">${esc(t.target)}</td><td>${pill(t)}</td></tr>`).join("");
-  const c = S.s2_config || {}, cs = c.calendly_status || {};
-  const cal = !c.calendly ? "Calendly: off. Proposed times are working-hour guesses."
-    : cs.ok ? `Calendly: connected (${esc(cs.detail)}). Proposed times are your real free slots.`
-    : `Calendly: token set, but Calendly isn't answering: ${esc(cs.detail || "unknown")}.`;
-  const o = m.outcomes;
-  $("#targets").innerHTML = `<div class="card"><table class="targets"><thead><tr><th>Metric</th><th>Now</th><th>Target</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>
-    <div class="cal">Threads: ${m.open_threads} open · ${o.booked} booked · ${o.not_interested} not interested · ${o.handed_off} handed to you.</div>
-    <div class="cal">${cs.ok || !c.calendly ? "" : "⚠ "}${cal}</div>`;
 }
 
 const host = (u) => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").replace(/\/$/, "");
@@ -241,7 +264,7 @@ const set = (el, html) => { if (el._h !== html) { el.innerHTML = el._h = html; r
 const IST = "Asia/Kolkata";
 const clock = (x) => { const d = new Date(x), day = (t) => t.toLocaleDateString("en-GB", {timeZone: IST, day: "numeric", month: "short"});
   return day(d) === day(new Date()) ? d.toLocaleTimeString("en-GB", {timeZone: IST}) : day(d) + ", " + d.toLocaleTimeString("en-GB", {timeZone: IST, hour: "2-digit", minute: "2-digit"}); };
-let FLASH; function flash(m) { clearTimeout(FLASH); $("#toast").textContent = m; FLASH = setTimeout(() => { $("#toast").textContent = ""; }, 3000); }
+let FLASH; function flash(m) { (document.querySelector("dialog[open]") || document.body).append($("#toast")); clearTimeout(FLASH); $("#toast").textContent = m; FLASH = setTimeout(() => { $("#toast").textContent = ""; }, 3000); }
 async function api(path, body) {
   const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j;
@@ -255,10 +278,14 @@ const tag = ([t, c]) => `<span class="tag ${c}">${t}</span>`;
 const readingOf = (t) => t?.readings?.at(-1) || (LABEL[t?.reply_kind] ? {kind: t.reply_kind, wary: t.wary, reason: t.reply_note, quote: ""} : null);
 
 /* ---- counters ---- */
+function replyCount() {
+  const T = Object.values(S.s2 || {});
+  return Object.values(S.drafts).reduce((n, d) => n + (d.status === "sent" ? (d.inbox || []).filter((m) => !m.bounce).length : 0), 0) || T.reduce((n, t) => n + (t.history || []).filter((h) => h.who === "them").length, 0);
+}
+const sentCount = () => Object.values(S.drafts).filter((d) => d.status === "sent").length;
 function renderCounters() {
-  const T = Object.values(S.s2 || {}), replies = Object.values(S.drafts).reduce((n, d) => n + (d.status === "sent" ? (d.inbox || []).filter((m) => !m.bounce).length : 0), 0) || T.reduce((n, t) => n + (t.history || []).filter((h) => h.who === "them").length, 0);
   const rt = S.metrics?.reply_time?.avg_s, secs = rt == null ? "–" : rt < 120 ? rt + " s" : Math.round(rt / 60) + " min";
-  set($("#counters"), [[Object.values(S.drafts).filter((d) => d.status === "sent").length, "emails sent"], [replies, "replies received"], [meetings().length, "meetings booked"], [secs, "average reply time"]]
+  set($("#counters"), [[sentCount(), "emails sent"], [replyCount(), "replies received"], [meetings().length, "meetings booked"], [secs, "average reply time"]]
     .map(([n, t]) => `<li><b>${n}</b>${t}</li>`).join(""));
 }
 
@@ -332,7 +359,7 @@ function renderMail() {
     try {
       if (!(["approved", "edited"].includes(d.status) && same(d.final))) await review("approve");
       await api("/api/gmail/send", {lead_id: l.domain, to: S.demo_recipient || toOf(l)});
-      DIRTY = false; CONV = l.domain; const next = fitList()[0].find((x) => x.domain !== l.domain && !isSent(x)); if (next) PICK = next.domain;
+      DIRTY = false; CONV = l.domain; const next = OPEN ? null : fitList()[0].find((x) => x.domain !== l.domain && !isSent(x)); if (next) PICK = next.domain;
     } catch (err) { flash("Not sent: " + err.message); }
     BUSY = false; MAILKEY = DIRTY ? MAILKEY : ""; b.disabled = false; b.textContent = "Approve and send"; await refresh();
   };
@@ -368,7 +395,7 @@ function renderTalk() {
   const typing = box.contains(document.activeElement?.closest("textarea")) && box.dataset.id === CONV;
   if (!typing && set(box, html)) { box.dataset.id = CONV; box.scrollTop = box.scrollHeight; box.querySelector(".m:last-of-type")?.classList.add("isnew"); }
   const r = readingOf(t);
-  set($("#reading"), r ? `<div class="kv"><span>${esc(l.company)}’s last reply</span><span>${tag(labelOf(r.kind, r.wary))}</span></div>${r.reason ? `<div class="kv"><span>Reason</span><span>${esc(r.reason)}</span></div>` : ""}${r.quote ? `<div class="kv"><span>Exact words</span><blockquote>“${esc(r.quote)}”</blockquote></div>` : ""}` : '<p class="empty">No reply yet.</p>');
+  set($("#reading"), r ? `<div class="kv" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tag(labelOf(r.kind, r.wary))}<b>${esc(l.company)}</b></div>${r.quote ? `<div class="kv"><span>Exact words</span><blockquote>“${esc(r.quote)}”</blockquote></div>` : ""}${r.reason ? `<div class="kv"><span>Reason</span><span>${esc(r.reason)}</span></div>` : ""}` : '<p class="empty">No reply yet.</p>');
 }
 
 /* ---- action log: everything, newest first, silence included ---- */
@@ -407,15 +434,113 @@ function renderMeetings() {
 }
 
 /* ---- disagreement: how far each draft was from the version you approved ---- */
+const reviewed = () => (S.series || []).filter((p) => p.action !== "reject");
+const mean = (P, k) => Math.round(P.reduce((a, p) => a + (p[k] || 0), 0) / P.length);
 function renderDis() {
-  const P = (S.series || []).filter((p) => p.action !== "reject"); if (!P.length) { set($("#disb"), '<p class="empty">Appears after you review the first email.</p>'); return; }
-  const avg = Math.round(P.reduce((a, p) => a + p.disagreement, 0) / P.length), W = 320, H = 96, L = 34, B = 18, x = (i) => P.length < 2 ? (L + W) / 2 : L + 6 + i * (W - L - 14) / (P.length - 1), y = (v) => 6 + (100 - v) * (H - B - 6) / 100;
-  const ax = [0, 100].map((g) => `<text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${g}%</text><line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--border)"/>`).join("");
-  const step = Math.ceil(P.length / 8);
-  set($("#disb"), `<div><span class="big num">${avg}%</span> <span class="sub">changed per draft</span></div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of each draft you changed, email by email: ${P.map((p) => Math.round(p.disagreement) + "%").join(", ")}">${ax}
-      <line x1="${L}" x2="${W}" y1="${y(50)}" y2="${y(50)}" stroke="var(--text-faint)" stroke-dasharray="4 4"/><path d="${P.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p.disagreement)).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
-      ${P.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.disagreement)}" r="4" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="1.5"><title>${esc(p.company)}: ${p.disagreement}% changed</title></circle>${i % step ? "" : `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${i + 1}</text>`}`).join("")}</svg>`);
+  const P = reviewed(), box = $("#disb"); if (!P.length) return set(box, '<p class="empty">Appears after you review the first email.</p>');
+  if (!$("#c-live")) { box._h = null; box.innerHTML = '<div><span class="big num"></span> <span class="sub">changed per draft</span></div><div class="chart" id="c-live" style="flex:1"></div>'; }
+  box.querySelector(".big").textContent = mean(P, "disagreement") + "%"; lineChart($("#c-live"), P.map((p) => [p.disagreement, `${p.company}: ${p.disagreement}% changed`]), Math.min(170, Math.max(74, box.clientHeight - 46)));
+}
+function lineChart(el, P, H) {
+  const W = el.clientWidth || 300, L = 42, B = 20, x = (i) => P.length < 2 ? (L + W) / 2 : L + 8 + i * (W - L - 18) / (P.length - 1), y = (v) => 8 + (100 - v) * (H - B - 12) / 100, step = Math.ceil(P.length / (W / 34));
+  set(el, `<svg width="${W}" height="${H}" role="img" aria-label="${esc(P.map((p) => p[1]).join("; "))}">${(H > 100 ? [0, 50, 100] : [0, 100]).map((g) => `<text x="${L - 8}" y="${y(g) + 4}" text-anchor="end">${g}%</text><line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--border)"/>`).join("")}
+    <path d="${P.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[0])).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${P.map((p, i) => `<circle class="hit" cx="${x(i)}" cy="${y(p[0])}" r="14" data-tip="${esc(p[1])}"/><circle cx="${x(i)}" cy="${y(p[0])}" r="4.5" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="2" pointer-events="none"/>${i % step ? "" : `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${i + 1}</text>`}`).join("")}</svg>`);
+}
+function columns(el, P, H) {
+  const W = el.clientWidth || 300, B = 20, max = Math.max(1, ...P.map((p) => p[0])), w = Math.min(46, W / P.length - 6), x = (i) => (i + .5) * W / P.length, y = (v) => 20 + (max - v) * (H - B - 22) / max, step = Math.ceil(P.length / (W / 34));
+  set(el, `<svg width="${W}" height="${H}" role="img" aria-label="${esc(P.map((p) => p[1]).join("; "))}"><defs><pattern id="hx" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(--surface-2)"/><rect width="2" height="7" fill="var(--hatch)"/></pattern></defs>
+    ${P.map((p, i) => { const last = i === P.length - 1, h = Math.max(2, H - B - 2 - y(p[0])); return `<rect x="${x(i) - w / 2}" y="${y(p[0])}" width="${w}" height="${h}" rx="6" fill="${last ? "var(--accent)" : "url(#hx)"}" data-tip="${esc(p[1])}"/>${last || !i ? `<text x="${x(i)}" y="${y(p[0]) - 6}" text-anchor="middle" style="fill:var(--text-primary);font-weight:700">${p[0]}</text>` : ""}${i % step ? "" : `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${i + 1}</text>`}`; }).join("")}</svg>`);
+}
+/* rows: [label, number, note, hatched?] */
+const bars = (rows, max = Math.max(1, ...rows.map((r) => r[1] || 0))) => `<div class="bars">${rows.map(([t, n, note, h]) => `<div>${esc(t)}</div><div class="barw" data-tip="${esc(t)}: ${n ?? "no data"}${note ? ", " + esc(note) : ""}"><span class="fb ${h ? "h" : ""}" style="width:${100 * (n || 0) / max}%"></span><span class="n">${n == null ? "–" : n.toLocaleString()}</span><span class="cv">${esc(note || "")}</span></div>`).join("")}</div>`;
+const tile = (t, n, sub = "", cls = "") => `<div class="tile ${cls}">${t}<b>${n}</b>${sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+
+/* ---- overview ---- */
+const VERDICT = {qualify: ["Qualified", "good"], review: ["To review", "warn"]};
+const roundOf = (n) => String(n.round || "").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+const verdictOf = (l) => VERDICT[l.verdict] || ["Ruled out", ""];
+const outWhy = (l) => { const w = String(l.short_circuit || ""); return /^already certified/.test(w) ? "Already certified" : /^too small/.test(w) ? "Too small" : /^too large/.test(w) ? "Too large" : /^not B2B/.test(w) ? "Not B2B software" : w ? cap(w.split(":")[0]) : "Too few buying signals"; };
+const whyLine = (l) => reviewable(l) ? esc(cap(earned(l).slice(0, 3).map((x) => x.label.toLowerCase()).join(", "))) : esc(cap(l.short_circuit || `too few buying signals, ${score(l)} of 100`));
+const sources = (l) => [[l.news?.url, "Funding news"], [l.domain && "https://" + l.domain, "Website"]].filter(([u]) => safeUrl(u)).map(([u, t]) => link(u, t)).join(" &nbsp;");
+function renderOverview() {
+  const F = Object.fromEntries((S.metrics?.funnel || []).map((r) => [r.key, r.n])), n = (x) => x == null ? "–" : Number(x).toLocaleString(), [q, r] = fitList(), best = [...q, ...r].filter((l) => !isSent(l)).sort((a, b) => score(b) - score(a))[0];
+  set($("#kpis"), tile("Companies worth contacting", `${n(F.fit)}<i> of ${n(F.researched)}</i>${F.researched ? `<em>${Math.round(100 * F.fit / F.researched)}%</em>` : ""}`, "researched and scored", "big") + tile("Headlines read", n(F.headlines), "last search") + tile("Emails sent", sentCount()) + tile("Replies", replyCount()) + tile("Meetings booked", meetings().length, "", "hot")
+    + (best ? `<button class="tile black" data-ev="${esc(best.domain)}" data-tab="mail">Next best lead<b>${esc(best.company)}</b><span class="sub">${score(best)} of 100</span></button>` : ""));
+  const name = {researched: "Researched", fit: "Worth contacting", email: "Contact with email", drafted: "Email written", approved: "Approved by you", sent: "Sent", replied: "Replied", interested: "Interested", proposed: "Times offered", booked: "Meeting booked"}; let prev = null;
+  const rows = Object.keys(name).map((k) => { const note = prev ? Math.round(100 * (F[k] || 0) / prev) + "%" : ""; prev = F[k]; return [name[k], F[k] || 0, note]; });
+  set($("#funnel"), `<p class="lead"><b>${n(F.headlines)}</b> funding headlines read in the last search, <b>${n(F.rubric1)}</b> were B2B software with a Series A to C.</p>` + bars(rows));
+  const out = {}; leads().filter((l) => !reviewable(l)).forEach((l) => { out[outWhy(l)] = (out[outWhy(l)] || 0) + 1; }); const O = Object.entries(out).sort((a, b) => b[1] - a[1]), tot = O.reduce((a, o) => a + o[1], 0);
+  set($("#outs"), O.length ? `<p class="lead"><b>${tot}</b> of ${leads().length} researched companies were ruled out before any email was written.</p>` + bars(O.map(([t, c]) => [t, c, Math.round(100 * c / tot) + "%", true])) : '<p class="empty">None ruled out yet.</p>');
+  const fresh = leads().filter((l) => !l.carried_from).slice(0, 8);
+  set($("#latest"), fresh.map((l) => `<div class="res"><div><button class="txt" data-ev="${esc(l.domain)}" style="text-decoration:none;font-weight:650">${esc(l.company)}</button> ${tag(verdictOf(l))}</div><div class="sub">${whyLine(l)}<br>${sources(l)}</div><span class="sc num">${score(l)}</span></div>`).join("") || '<p class="empty">No research yet.</p>');
+}
+
+/* ---- companies ---- */
+let COF = "all", COQ = "";
+const COFILTERS = [["all", "All", () => true], ["qualify", "Qualified", (l) => l.verdict === "qualify"], ["review", "To review", (l) => l.verdict === "review"], ["sent", "Emailed", isSentSafe], ["out", "Ruled out", (l) => !reviewable(l)]];
+function isSentSafe(l) { return isSent(l); }
+const sigBar = (l) => { const by = Object.fromEntries((l.score?.signals || []).map((x) => [x.key, x])); return `<div class="sig">${SIGNALS.map(([k, t]) => by[k] ? `<i class="${by[k].earned ? "on" : ""}" style="flex:${by[k].max}" data-tip="${t}: ${by[k].points} of ${by[k].max}"></i>` : "").join("")}</div>`; };
+function renderCompanies() {
+  set($("#cofilter"), COFILTERS.map(([k, t, f]) => `<button data-cof="${k}" aria-pressed="${COF === k}">${t} ${leads().filter(f).length}</button>`).join(""));
+  const f = COFILTERS.find((x) => x[0] === COF)[2], q = COQ.trim().toLowerCase(), rank = (l) => l.verdict === "qualify" ? 0 : l.verdict === "review" ? 1 : 2;
+  const L = leads().filter((l) => f(l) && (!q || [l.company, l.domain, l.contact?.name, l.contact?.title].join(" ").toLowerCase().includes(q))).sort((a, b) => rank(a) - rank(b) || score(b) - score(a));
+  set($("#corows"), L.map((l) => { const n = l.news || {}, e = l.email || {}, miss = (l.score?.signals || []).filter((x) => !x.earned).map((x) => (SIGNALS.find(([k]) => k === x.key) || [0, x.key])[1].toLowerCase());
+    return `<tr ${l.domain ? `data-open="${esc(l.domain)}"` : ""}><td><button class="co" ${l.domain ? `data-ev="${esc(l.domain)}"` : "disabled"}>${esc(l.company)}</button><span class="sub">${[roundOf(n), n.amount].filter(Boolean).map(esc).join(", ")}${n.date ? `<br>${date(n.date)}` : ""}</span></td>
+      <td>${tag(verdictOf(l))}<div class="sub" style="margin-top:3px">${whyLine(l)}</div></td><td><span class="sc num">${score(l)}</span> <span class="sub">of 100</span>${sigBar(l)}${reviewable(l) && miss.length ? `<span class="sub">Missing: ${esc(miss.join(", "))}</span>` : ""}</td>
+      <td>${l.contact ? `${esc(l.contact.name)}<br><span class="sub">${esc(l.contact.title)}</span>` : '<span class="sub">–</span>'}</td><td>${e.address ? `${esc(e.address)}<br>` : '<span class="sub">–</span>'}${isSent(l) ? '<span class="tag good">Sent</span>' : e.address ? `<span class="sub">${e.verified ? "verified" : "not verified"}</span>` : ""}</td></tr>`; }).join("") || '<tr><td colspan="5" class="empty">No company matches.</td></tr>');
+}
+
+/* ---- one company: its email and its evidence ---- */
+let OPEN = null, TAB = "score";
+function openCompany(id, tab = "score") {
+  const l = byId(id); if (!l) return; const canMail = reviewable(l) && l.contact;
+  if (tab === "mail" && canMail && id !== PICK) { if (DIRTY && !confirm("Discard your edits?")) return; DIRTY = false; PICK = id; }
+  OPEN = id; TAB = canMail ? tab : "score"; const n = l.news || {};
+  $("#dname").textContent = l.company; $("#dsub").innerHTML = `${link("https://" + l.domain, l.domain)} &nbsp;${tag(verdictOf(l))} &nbsp;<b>${score(l)}</b> of 100`;
+  $("#dtabs").innerHTML = [["score", "Evidence and score"], ...(canMail ? [["mail", "Email"]] : [])].map(([k, t]) => `<button role="tab" data-tab2="${k}" aria-selected="${TAB === k}">${t}</button>`).join("");
+  if (TAB === "mail") { const b = $("#mailb"); $("#dbody").replaceChildren(b); renderMail(); } else { homeMail(); $("#dbody").innerHTML = evidence(l); }
+  $("#dbody").scrollTop = 0; if (!$("#drawer").open) $("#drawer").showModal();
+}
+function homeMail() { const b = $("#mailb"); if (b.parentElement !== $("#mail")) { $("#mail").append(b); if (S) renderMail(); } }
+$("#dx").onclick = () => $("#drawer").close(); $("#drawer").onclick = (e) => { if (e.target === $("#drawer")) $("#drawer").close(); };
+$("#drawer").addEventListener("close", () => { homeMail(); OPEN = null; if (S) render(); });
+
+/* ---- steps in the open conversation ---- */
+function renderHist() {
+  const l = byId(CONV), t = S.s2?.[CONV]; if (!l) return set($("#histb"), '<p class="empty">Choose a conversation.</p>');
+  const h = S.hubspot_leads?.[CONV], E = [...(t?.log || [])].reverse().flatMap((e) => { const [a, quiet] = plain(e.msg, l.company).split("|"); return [...(quiet ? [[e.at, `<b>Deliberately did not reply</b>: ${esc(quiet)}`]] : []), ...(a ? [[e.at, esc(a)]] : [])]; });
+  set($("#histb"), `<p class="lead">${h?.synced_at && !h.error ? (safeUrl(h.deal_url) ? link(h.deal_url, "Logged in HubSpot") : "Logged in HubSpot") + ". " : ""}<button class="txt" data-ev="${esc(CONV)}">Why ${esc(l.company)}</button></p><ol class="log">${E.map(([at, x]) => `<li><time>${clock(at)}</time><span>${x}</span></li>`).join("")}<li><time>${clock(draftOf(l).sent.at)}</time><span>Sent the first email</span></li></ol>`);
+}
+
+/* ---- metrics ---- */
+function renderMetrics() {
+  const m = S.metrics || {}, P = reviewed(), s1 = m.sequence1 || {}, run = S.run, n = leads().filter((l) => !l.carried_from).length, cost = run.llm?.cost_usd, rt = m.reply_time?.avg_s, L = S.feedback?.lessons || [], usd = (x) => "$" + (x < .01 ? x.toFixed(4) : x.toFixed(2));
+  set($("#mtiles"), tile("Average reply time", rt == null ? "–" : rt < 120 ? rt + "<i> s</i>" : Math.round(rt / 60) + "<i> min</i>", m.reply_time?.n ? `over ${m.reply_time.n} replies` : "no replies yet", "hot") + tile("Reply rate", s1.reply_rate == null ? "–" : Math.round(s1.reply_rate) + "<i>%</i>") + tile("Last research run", cost == null ? "–" : usd(cost), `${n} companies, AI cost`)
+    + tile("Cost per company", cost == null || !n ? "–" : usd(cost / n), "AI cost") + tile("Your decisions", (s1.approved_as_is || 0) + (s1.edited || 0) + (s1.rejected || 0), `${s1.approved_as_is || 0} as written, ${s1.edited || 0} edited, ${s1.rejected || 0} rejected`));
+  const none = '<p class="empty">Appears after you review the first email.</p>';
+  if (!P.length) ["#c-dis", "#c-per", "#c-les"].forEach((q) => set($(q), none));
+  else { lineChart($("#c-dis"), P.map((p) => [p.disagreement, `${p.company}: ${p.disagreement}% changed`]), 190); lineChart($("#c-per"), P.map((p) => [p.personalization || 0, `${p.company}: ${p.personalization || 0}%`]), 190); columns($("#c-les"), P.map((p) => [p.lessons_total, `After ${p.company}: ${p.lessons_total} lessons`]), 190); }
+  set($("#lessons"), [...L].sort((a, b) => b.support - a.support).map((x) => `<li><span class="tag" style="justify-self:start">${esc(cap(x.part))}</span><span>${esc(x.rule)}</span><span class="sub num">seen ${x.support}×</span></li>`).join("") || '<li class="empty">Nothing yet.</li>');
+  const all = leads().filter((l) => l.score?.signals?.length);
+  set($("#sigs"), all.length ? bars(SIGNALS.map(([k, t]) => { const c = all.filter((l) => l.score.signals.some((x) => x.key === k && x.earned)).length; return [t, c, Math.round(100 * c / all.length) + "%"]; }), all.length) : '<p class="empty">No research yet.</p>');
+  const val = (t) => t.value == null ? "–" : t.unit === "count" ? t.value : t.unit.startsWith("hours") ? `${t.value} h` : `${t.value}%`;
+  set($("#targets"), (m.targets || []).map((t) => `<tr><td>${esc(t.name)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</td><td class="num"><b>${val(t)}</b></td><td>${esc(t.target)}</td><td>${tag(t.status === "met" ? ["Met", "good"] : t.status === "missed" ? ["Missed", "bad"] : ["No data yet", ""])}</td></tr>`).join(""));
+}
+
+/* ---- evals ---- */
+let EV = null, EF = "All", EVT = null;
+async function loadEvals() {
+  try { EV = await (await fetch("/api/evals")).json(); } catch { /* next time */ }
+  renderEvals(); clearTimeout(EVT); if (EV?.running && PAGE === "evals") EVT = setTimeout(loadEvals, 1500);
+}
+function renderEvals() {
+  if (!EV?.cases) return; const C = EV.cases, ok = (c) => c.result?.pass, open = C.filter((c) => !ok(c)), ran = C.some((c) => c.result);
+  set($("#etiles"), [["Critical", "one failure stops the release"], ["High", "fixed next"], ["Low", "logged"]].map(([k, t]) => { const X = C.filter((c) => c.severity === k); return tile(k, `${ran ? X.filter(ok).length : "–"}<i> / ${X.length}</i>`, t, k === "Critical" ? "hot" : ""); }).join("") + tile("Last run", EV.at ? new Date(EV.at).toLocaleTimeString("en-GB", {timeZone: IST, hour: "2-digit", minute: "2-digit"}) : "–", EV.at ? new Date(EV.at).toLocaleDateString("en-GB", {timeZone: IST, day: "numeric", month: "short"}) + " IST" + (EV.cost_usd ? `, $${EV.cost_usd.toFixed(2)}` : "") : "not run yet"));
+  set($("#efilter"), ["All", "Critical", "High", "Low", "Not passed"].map((k) => `<button data-ef="${k}" aria-pressed="${EF === k}">${k}${k === "Not passed" ? " " + open.length : ""}</button>`).join(""));
+  set($("#erun"), EV.running ? `<b class="num" role="status">Running, ${EV.done} done</b>` : `${EV.error ? `<span class="bad-t">The run stopped: ${esc(EV.error)}</span>` : ""}${ran && open.length ? `<button data-erun="failed">Run the ${open.length} not passed</button>` : ""}<button class="btn-primary" data-erun="">Run all evals</button>`);
+  const L = C.filter((c) => EF === "All" || (EF === "Not passed" ? !ok(c) : c.severity === EF)), P = [...new Set(L.map((c) => c.point))];
+  set($("#erows"), P.map((p) => `<tr class="grp"><td colspan="5">${esc(p)}</td></tr>` + L.filter((c) => c.point === p).map((c) => { const r = c.result; return `<tr><td>${esc(cutTo(c.input, 170))}</td><td>${esc(c.expected)}</td><td class="sub">${esc(c.assertion)}</td><td>${tag([c.severity, c.severity === "Critical" ? "bad" : c.severity === "High" ? "warn" : ""])}</td><td>${tag(!r || r.not_run ? ["Not run", ""] : r.pass ? ["Pass", "good"] : ["Fail", "bad"])}<div class="sub">${r && !r.pass ? esc(cutTo(r.got, 180)) : ""}</div></td></tr>`; }).join("")).join("") || '<tr><td colspan="5" class="empty">Nothing here.</td></tr>');
 }
 
 /* ---- status and dialogs ---- */
@@ -441,25 +566,42 @@ function evidence(l) {
   const rows = (S.run.evidence_map || []).map((r) => { const f = (ROW_FIELDS[r.key] || []).map((k) => F[k]).filter(Boolean);
     return `<tr><td>${esc(r.question)}</td><td>${f.length ? f.map((x) => `<div><b>${esc(fmtVal(x.value))}</b> <span class="q">“${esc(x.quote)}”</span> ${link(x.url, x.page || "source")}</div>`).join("") : `<span class="q">Not found: ${esc(r.if_unanswered)}</span>`}</td></tr>`; }).join("");
   const miss = SIGNALS.filter(([k]) => sig[k] && !sig[k].earned);
-  dialog(`${l.company}: ${score(l)}/100`, `<h3>What earned the points</h3><ul class="proofs">${earned(l).map((x) => proofLi(x)).join("")}${miss.map(([k, t]) => `<li class="zero"><span class="pt">0</span><div>${t}: ${sig[k].settled ? "checked, not found" : "could not be checked"}</div></li>`).join("")}</ul>
-    ${l.flags?.length ? `<h3>To check by hand</h3>${l.flags.map((f) => `<p>${esc(f)}</p>`).join("")}` : ""}
-    ${c ? `<h3>Why ${esc(c.name)}</h3><p>${esc(c.title)}, the ${RUNG[c.rung] || "best match"} we found. ${c.source === "hunter" ? "Found with Hunter.io." : `<span class="q">“${esc(c.quote)}”</span> ${link(c.source_url, "source")}`} Email: ${esc(l.email?.method || "not found")}.</p>` : ""}
+  const flags = (l.flags || []).filter((f) => !/hunter/i.test(f)), n = l.news || {};
+  return `<div class="evid"><h3>Why it is on the list</h3><p>${n.url ? link(n.url, n.headline || "Funding news") : esc(n.headline || "Researched directly")}</p><p class="sub">${[roundOf(n), n.amount, date(n.date)].filter(Boolean).map(esc).join(", ")}</p>
+    ${reviewable(l) ? "" : `<h3>Why it was ruled out</h3><p>${whyLine(l)}</p>`}<h3>What earned the points</h3>${sigBar(l)}<ul class="proofs">${earned(l).map((x) => proofLi(x)).join("")}${miss.map(([k, t]) => `<li class="zero"><span class="pt">0</span><div>${t}: ${sig[k].settled ? "checked, not found" : "could not be checked"}</div></li>`).join("")}</ul>
+    ${flags.length ? `<h3>Notes</h3>${flags.map((f) => `<p>${esc(f)}</p>`).join("")}` : ""}
+    ${c ? `<h3>Why ${esc(c.name)}</h3><p>${esc(c.title)}, the ${RUNG[c.rung] || "best match"} we found. ${c.source === "hunter" ? "Found with Hunter.io." : `<span class="q">“${esc(c.quote)}”</span> ${link(c.source_url, "source")}`} Email: ${l.email?.address ? `<b>${esc(l.email.address)}</b>, ` : ""}${esc(l.email?.method || "not found")}.</p>${l.alternates?.length ? `<p class="sub">Also found: ${l.alternates.map((a) => `${esc(a.name)}, ${esc(a.title)}`).join("; ")}</p>` : ""}` : ""}
     <h3>Questions asked and what the site says</h3><table><tbody>${rows}</tbody></table>
     <h3>Pages read</h3><table><tbody>${(l.pages || []).map((p) => `<tr><td>${link(p.url, host(p.url))}</td><td>${p.ok ? "read" : esc(String(p.reason || "failed").replaceAll("_", " "))}</td></tr>`).join("")}</tbody></table>
-    ${l.rejected?.length ? `<h3>AI claims thrown out</h3>${l.rejected.map((r) => `<p><b>${esc(String(r.field).replaceAll("_", " "))}</b> = ${esc(fmtVal(r.value))}: ${esc(r.why)}</p>`).join("")}` : ""}`);
+    ${l.rejected?.length ? `<h3>AI claims thrown out</h3>${l.rejected.map((r) => `<p><b>${esc(String(r.field).replaceAll("_", " "))}</b> = ${esc(fmtVal(r.value))}: ${esc(r.why)}</p>`).join("")}` : ""}</div>`;
 }
-$("#openresults").onclick = () => { const L = S.feedback.lessons; dialog("Results and lessons", `<h3>What the agent learned from your edits</h3>${L.length ? `<table><tbody>${L.map((x) => `<tr><td>${esc(x.rule)}</td><td class="sub" style="white-space:nowrap">seen ${x.support}×</td></tr>`).join("")}</tbody></table>` : "<p>Nothing yet. Edit an email and it learns from the difference.</p>"}<h3>From news to meetings</h3><div id="funnel"></div><h3>Against the targets</h3><div id="targets"></div>`); renderFunnel(); };
 $("#openlog").onclick = () => { const st = S.runner || {}, r = S.run; dialog("Research log", `<p class="sub">Last run ${r.generated_at ? clock(r.generated_at) : "–"}: ${r.llm?.calls ?? 0} AI calls, ${r.hunter?.calls ?? 0} Hunter.io searches, $${r.llm?.cost_usd ?? 0}.</p><div class="runlog">${esc((st.lines?.length ? st.lines : (r.trace || []).map((e) => e.msg)).join("\n")) || "No run yet."}</div>`); };
 $("#runback").onclick = async () => { if (!confirm("Put the list back as it was before the last run?")) return; try { await api("/api/run/restore"); RAN = false; await refresh(); flash("The previous list is back"); } catch (e) { flash(e.message); } };
 $("#reset").onclick = async () => { const l = byId(CONV); if (!l) return flash("Choose a conversation first"); if (!confirm(`Clear the conversation with ${l.company}? Its first email goes back to unsent.`)) return; try { await api("/api/s2/reset", {lead_id: CONV}); MAILKEY = ""; await refresh(); flash("Cleared"); } catch (e) { flash(e.message); } };
 $("#dlgx").onclick = () => $("#dlg").close(); $("#dlg").onclick = (e) => { if (e.target === $("#dlg")) $("#dlg").close(); };
-$("#theme").onclick = () => { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme = dark ? "light" : "dark"; };
+$("#theme").onclick = () => { const r = document.documentElement, dark = r.dataset.theme === "dark"; r.dataset.theme = dark ? "light" : "dark"; };
 
 function render() {
   const [q, r] = fitList(); if (!byId(PICK) || !byId(PICK).contact) PICK = (q[0] || r[0])?.domain || null;
-  renderSys(); renderCounters(); renderFit(); renderRun(); renderMail(); renderTalk(); renderLog(); renderMeetings(); renderDis();
+  renderSys(); renderCounters(); renderFit(); renderRun(); renderMail(); renderTalk(); renderLog(); renderMeetings(); renderPage();
   $("#runback").hidden = !S.runner?.can_restore;
 }
+/* ---- pages: panels shared by two pages move between them, so there is one of each ---- */
+let PAGE = "";
+const SHARED = {live: ["fit", "mail", "list", "talk", "read", "log", "meet", "dis"], overview: ["log", "meet"], conversations: ["list", "talk", "read", "meet"]};
+const EXTRA = {live: () => renderDis(), overview: () => renderOverview(), companies: () => renderCompanies(), conversations: () => renderHist(), metrics: () => renderMetrics(), evals: () => renderEvals()};
+function renderPage() { if (S && EXTRA[PAGE]) EXTRA[PAGE](); }
+function go() {
+  const want = location.hash.slice(1), page = EXTRA[want] ? want : "live"; if (page === PAGE) return; if ($("#drawer").open) $("#drawer").close(); PAGE = page; document.body.dataset.page = page;
+  document.querySelectorAll("main > div").forEach((d) => { d.hidden = d.id !== "p-" + page; });
+  SHARED.live.forEach((id) => { const to = $((SHARED[page] || []).includes(id) ? (page === "overview" ? "#ov-col" : "#p-" + page) : "#p-live"); if ($("#" + id).parentElement !== to || page === "live") to.append($("#" + id)); });
+  document.querySelectorAll("[data-nav]").forEach((a) => a.toggleAttribute("aria-current", a.dataset.nav === page)); document.querySelector("[data-nav][aria-current]").setAttribute("aria-current", "page");
+  $("#title").textContent = cap(page); document.title = cap(page) + " · Sprinto leads"; $("#chain").scrollTop = $("#chain").scrollHeight; scrollTo(0, 0); renderPage(); if (page === "evals") loadEvals();
+}
+addEventListener("hashchange", go); let RSZ; addEventListener("resize", () => { clearTimeout(RSZ); RSZ = setTimeout(renderPage, 120); });
+$("#cosearch").oninput = (e) => { COQ = e.target.value; renderCompanies(); };
+/* one tooltip for every mark */
+addEventListener("pointermove", (e) => { const t = e.target.closest?.("[data-tip]"), b = $("#tip"); const host = document.querySelector("dialog[open]") || document.body; if (b.parentElement !== host) host.append(b); b.textContent = t ? t.dataset.tip : ""; if (t) { b.style.left = Math.min(e.clientX + 12, innerWidth - b.offsetWidth - 8) + "px"; b.style.top = Math.max(8, e.clientY - b.offsetHeight - 10) + "px"; } });
 async function refresh() {
   try { const r = await fetch("/api/state"); if (!r.ok) throw 0; S = await r.json(); }
   catch { if (!S) $("#rows").innerHTML = '<tr><td colspan="5" class="empty">Can’t reach the server. Trying again…</td></tr>'; clearTimeout(POLL); POLL = setTimeout(refresh, 4000); return; }
@@ -478,7 +620,13 @@ function pick(id) {
 document.addEventListener("click", async (e) => {
   document.querySelectorAll(".menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; });
   const t = e.target, ev = t.closest("[data-ev]"), row = t.closest("#rows tr[data-id]"), c = t.closest(".conv"), s2 = t.closest("[data-s2]");
-  if (ev) return evidence(byId(ev.dataset.ev));
+  const nx = t.closest("[data-tab2]"), cf = t.closest("[data-cof]"), ef = t.closest("[data-ef]"), er = t.closest("[data-erun]"), op = t.closest("tr[data-open]");
+  if (nx) return openCompany(OPEN, nx.dataset.tab2);
+  if (cf) { COF = cf.dataset.cof; return renderCompanies(); }
+  if (ef) { EF = ef.dataset.ef; return renderEvals(); }
+  if (er) { if (!er.dataset.erun && !confirm("Run every eval? It uses AI credit.")) return; try { EV = await api("/api/evals", {only: er.dataset.erun}); } catch (x) { flash(x.message); } return loadEvals(); }
+  if (ev) return openCompany(ev.dataset.ev, ev.dataset.tab);
+  if (op && !t.closest("a")) return openCompany(op.dataset.open);
   if (row && !t.closest("a")) return pick(row.dataset.id);
   if (c) { CONV = c.dataset.c; MANUAL = Date.now(); renderTalk(); document.querySelector(`.conv[data-c="${CONV}"]`)?.focus({preventScroll: true}); return; }
   if (t.closest("[data-full]")) { t.previousElementSibling.classList.remove("cut"); t.remove(); return; }
@@ -500,6 +648,7 @@ $("#csv").onclick = () => {
 };
 
 addEventListener("beforeunload", (e) => { if (DIRTY) e.preventDefault(); });
+go();
 refresh().then(() => { const g = new URLSearchParams(location.search).get("gmail"); if (g) { flash(g === "connected" ? "Gmail connected" : "Gmail: " + g); history.replaceState(null, "", location.pathname); } });
 pulse();
 

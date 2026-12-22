@@ -63,8 +63,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     sched = {}
 
     from . import leaddb
-    from .runner import Runner
-    runner = Runner(data_dir)
+    from .runner import EvalRunner, Runner
+    runner, eval_runner = Runner(data_dir), EvalRunner(data_dir)
 
     def db_backfill():          # every run already on disk goes into leads.sqlite once
         try:
@@ -338,6 +338,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                                         "crm": crm, "metrics": compute(run, rs["drafts"], s2, crm, datetime.now(timezone.utc))})
             if self.path == "/api/run":
                 return self._json(200, runner.status())
+            if self.path == "/api/evals":
+                return self._json(200, eval_runner.status())
             if self.path == "/api/pulse":      # changes when a file the page shows changes: cheap to ask every 2 seconds
                 stamp = []
                 for n in ("leads.json", "drafts.json", "feedback.json", "crm.json", "autopilot.json", "hubspot.json", "sequence2.sqlite", "sequence2.sqlite-wal"):
@@ -534,6 +536,10 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     return self._json(200, {"thread": v})
                 if self.path == "/api/run":        # a real research run, started from the page
                     return self._json(202, runner.start(body.get("companies") or 5, body.get("days") or 30))
+                if self.path == "/api/evals":      # the eval table, started from the page
+                    if runner.status()["running"]:
+                        raise PermissionError("wait for the research run to finish")
+                    return self._json(202, eval_runner.start(body.get("only") or ""))
                 if self.path == "/api/run/restore":
                     return self._json(200, runner.restore())
                 if self.path == "/api/redraft":

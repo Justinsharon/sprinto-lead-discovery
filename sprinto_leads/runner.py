@@ -15,6 +15,7 @@ from . import config
 ROOT = Path(__file__).resolve().parent.parent
 MAX_COMPANIES = 10          # a live run stays about a minute
 PER_DAY = int(os.environ.get("LEADS_RUNS_PER_DAY", "8"))
+EVALS_PER_DAY = 10
 
 
 class Runner:
@@ -103,3 +104,57 @@ class Runner:
             b[-1].unlink()
             os.utime(self.data_dir / "leads.json")     # the dashboard reloads when the file changes
         return self.status()
+
+
+class EvalRunner:
+    """The evals started from the dashboard, as a child process: some cases move the clock, which must never
+    happen inside the server that answers real replies. One at a time, a few a day (they spend model credit)."""
+
+    def __init__(self, data_dir: Path, argv: list[str] | None = None):
+        self.data_dir, self.argv, self.lock = data_dir, argv, threading.Lock()
+        self.st = {"running": False, "done": 0, "error": ""}
+        self.days: list[str] = []
+
+    def status(self) -> dict:
+        import json
+        from .evals import CASES
+        try:
+            rep = json.loads((self.data_dir / "evals.json").read_text())
+        except (OSError, ValueError):
+            rep = {}
+        old = {r["id"]: r for r in rep.get("results") or []}
+        keep = ("pass", "got", "not_run", "seconds")
+        cases = [{**{k: c[k] for k in ("id", "point", "input", "expected", "assertion", "severity")},
+                  "result": {k: old[c["id"]].get(k) for k in keep} if c["id"] in old else None}
+                 for c in json.loads(CASES.read_text())]
+        with self.lock:
+            return {**self.st, "at": rep.get("at"), "cost_usd": rep.get("cost_usd"), "cases": cases}
+
+    def start(self, only: str) -> dict:
+        if only not in ("", "failed"):
+            raise ValueError("run all the evals, or only the failed ones")
+        today = datetime.now(timezone.utc).date().isoformat()
+        with self.lock:
+            if self.st["running"]:
+                raise PermissionError("the evals are already running")
+            self.days = [d for d in self.days if d == today]
+            if len(self.days) >= EVALS_PER_DAY:
+                raise PermissionError(f"{EVALS_PER_DAY} eval runs today already: each one spends model credit")
+            argv = self.argv or [sys.executable, "-u", "-m", "sprinto_leads", "evals", "--data", str(self.data_dir)]
+            proc = subprocess.Popen(argv + (["--failed"] if only else []), cwd=ROOT, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, bufsize=1, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+            self.days.append(today)
+            self.st = {"running": True, "done": 0, "error": ""}
+        threading.Thread(target=self._read, args=(proc,), daemon=True).start()
+        return self.status()
+
+    def _read(self, proc):
+        last = ""
+        for line in proc.stdout:
+            last = config.redact(line.strip()) or last
+            if line.startswith(("pass ", "FAIL ", "n/a ")):
+                with self.lock:
+                    self.st["done"] += 1
+        code = proc.wait()
+        with self.lock:                    # exit code 1 only means a Critical case failed: the table shows it
+            self.st.update(running=False, error=last[:200] if code not in (0, 1) or "Error" in last else "")

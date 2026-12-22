@@ -676,4 +676,5 @@ def run(llm, only: str = "", previous: dict | None = None, workers: int = 4, log
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, [c for c in todo if c["kind"] != "tool"]))
     results = [r for r in (done.get(c["id"]) or old.get(c["id"]) for c in cases) if r]
-    return report(results, models=[config.MODEL_FAST, config.MODEL_SMART] if only != "code" else [], ran=len(todo))
+    return report(results, models=[config.MODEL_FAST, config.MODEL_SMART] if only != "code" else [], ran=len(todo),
+                  cost_usd=round(getattr(llm, "cost_usd", 0) or 0, 4))

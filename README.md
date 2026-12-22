@@ -290,14 +290,19 @@ This is hybrid search in the structured plus keyword sense. It does not use sema
 
 Before/after examples are chosen the same way: same segment and rung first, then the most recent.
 
-## The live page
+## The pages
 
-One screen with the eight things the judges look for: ICP-fit companies with reasons, sources and contact; review and
+**Live** is one screen with the eight things the judges look for: ICP-fit companies with reasons, sources and contact; review and
 send; counters (emails, replies, meetings, average reply time); conversations; the agent's reading of the last reply
 (label, reason, exact words, checked to be in the reply); the action log, silences included; meetings in IST; and the
 disagreement score, the share of each draft you changed. It checks for changes every second. Reply time runs from the
 email reaching Gmail to the agent's answer. A run that leaves fewer than 3 qualified companies to email looks at up to
 10 more by itself.
+
+The other pages hold the detail: **Overview** (from news to meeting, why companies were ruled out, latest research),
+**Companies** (every company, its score by signal, and its evidence and email on click), **Conversations** (each thread
+with the agent's steps), **Metrics** (reply time, cost, disagreement, lessons learned, targets) and **Evals** (the test
+table with its last results, and buttons to run it). The font is Onest (OFL, `dashboard/fonts/OFL.txt`).
 
 ## Evals
 

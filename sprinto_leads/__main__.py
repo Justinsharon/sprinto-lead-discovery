@@ -16,14 +16,22 @@ def evals(a) -> int:
     last = Path(a.data) / "evals.json"
     previous = json.loads(last.read_text()) if last.exists() else None
     rep = ev.run(None if a.only == "code" else LLM(), a.only or "", previous, names=a.case)
+    ships = rep["ships"]
     for s, n in rep["score"].items():
         print(f"{s:<9} {n['passed']} of {n['total']}")
     print("Critical all pass" if rep["ships"] else "NOT READY: a Critical case failed or did not run")
-    if a.only in (None, "failed") and not a.case:      # a full picture: keep it, and write the table
+    full = a.only in (None, "failed") and not a.case
+    if a.case and previous:                            # one case run again: its newest result goes into the kept table
+        new = {r["id"]: r for r in rep["results"]}
+        rep = {**previous, **ev.report([new.get(r["id"], r) for r in previous["results"]], cost_usd=previous.get("cost_usd"))}
+        full = True
+    if full:                                           # a full picture: keep it, and write the table
         last.parent.mkdir(parents=True, exist_ok=True)
-        last.write_text(json.dumps(rep, indent=1))
+        tmp = last.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rep, indent=1))
+        os.replace(tmp, last)                          # the dashboard may be reading it
         (ROOT / "docs" / "EVALS.md").write_text(ev.markdown(rep), encoding="utf-8")
-    return 0 if rep["ships"] else 1
+    return 0 if ships else 1
 
 
 def main():
