@@ -72,7 +72,7 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-we
 td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 #fit .b { padding: 0; } #fit th:first-child, #fit td:first-child { padding-left: 16px; }
 #fit table { table-layout: fixed; } #fit tbody tr { cursor: pointer; } #fit tbody tr:hover { background: var(--surface-2); } #fit tr[aria-selected="true"], #fit tbody tr[aria-selected="true"]:hover { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
-.co { border: 0; background: none; padding: 0; min-height: 24px; font-weight: 650; text-align: left; display: block; } .co:hover { background: none; }
+.co { border: 0; background: none; padding: 0; min-height: 24px; font-weight: 650; text-align: left; display: block; } .co:hover { background: none; text-decoration: underline; text-underline-offset: 2px; }
 .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .why a, .why span { color: inherit; } #fit td { padding-top: 6px; padding-bottom: 6px; line-height: 20px; } #fit .co, #fit .txt { min-height: 20px; line-height: 20px; } .why a { text-decoration-color: var(--text-faint); } .why a:hover { text-decoration-color: currentColor; }
 .run { padding: 0 14px 8px; display: flex; gap: 12px; align-items: baseline; } .run b { font-variant-numeric: tabular-nums; } .run .now { flex: 1; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctl { display: flex; gap: 6px; }
@@ -310,7 +310,7 @@ function fitList() {
 }
 function renderFit() {
   const [q, r] = fitList(), row = (l) => { const e = l.email || {};
-    return `<tr data-id="${esc(l.domain)}" aria-selected="${PICK === l.domain}"><td><button class="co">${esc(l.company)}</button><button class="txt" data-ev="${esc(l.domain)}" aria-label="Score ${score(l)} of 100, see the evidence for ${esc(l.company)}">${score(l)}/100</button></td>
+    return `<tr data-id="${esc(l.domain)}" aria-selected="${PICK === l.domain}"><td><button class="co" data-ev="${esc(l.domain)}">${esc(l.company)}</button><button class="txt" data-ev="${esc(l.domain)}" aria-label="Score ${score(l)} of 100, see the evidence for ${esc(l.company)}">${score(l)}/100</button></td>
       <td><div class="why">${cap(reasons(l)).replace(/^(<[^>]+>)(.)/, (_, a, b) => a + b.toUpperCase())}</div></td><td>${esc(l.contact.name)}</td><td>${esc(l.contact.title)}</td>
       <td>${e.address ? esc(e.address) : '<span class="sub">not found</span>'}<br>${isSent(l) ? '<span class="tag good">Sent</span>' : e.address ? `<span class="sub">${e.verified ? "verified" : "not verified"}</span>` : ""}</td></tr>`; };
   set($("#rows"), [...q, ...(ALLFIT ? r : [])].map(row).join("") || `<tr><td colspan="5" class="empty">No qualified company yet. Press “Find new leads”.</td></tr>`);
