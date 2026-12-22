@@ -210,3 +210,45 @@ def test_public_mode_opens_without_a_login(tmp_path, monkeypatch):
     time.sleep(0.5)
     code, state = call(port, "/api/state")
     assert code == 200 and state["public"] is True
+
+
+def test_export_needs_its_token_and_leaves_the_old_accounts_behind(tmp_path, monkeypatch):
+    import io
+    import sqlite3
+    import tarfile
+    monkeypatch.setattr(server.config, "PUBLIC", True)
+    shutil.copy(EX / "demo_leads.json", tmp_path / "leads.json")
+    (tmp_path / "gmail.json").write_text('{"refresh_token": "old"}')
+    (tmp_path / "hubspot.json").write_text("{}")
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "r1.json").write_text("{}")
+    with sqlite3.connect(tmp_path / "sequence2.sqlite") as c:
+        c.execute("create table t (x)"); c.execute("insert into t values (1)")
+    port = 8798
+    threading.Thread(target=server.serve, args=(port, tmp_path, DemoLLM()), daemon=True).start()
+    time.sleep(0.5)
+
+    def get(token):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/export",
+                                     headers={"Authorization": f"Bearer {token}"} if token else {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+
+    assert get("")[0] == 404                                    # off: no token set on the host
+    monkeypatch.setenv("LEADS_EXPORT_TOKEN", "short")
+    assert get("short")[0] == 404                               # too short to count
+    monkeypatch.setenv("LEADS_EXPORT_TOKEN", "x" * 32)
+    assert get("")[0] == 404 and get("y" * 32)[0] == 404
+    code, body = get("x" * 32)
+    assert code == 200
+    out = tmp_path / "out"
+    with tarfile.open(fileobj=io.BytesIO(body)) as tar:
+        names = set(tar.getnames())
+        tar.extractall(out, filter="data")
+    assert {"leads.json", "runs/r1.json", "sequence2.sqlite", "feedback.json"} <= names
+    assert not names & {"gmail.json", "hubspot.json"}
+    assert sqlite3.connect(out / "sequence2.sqlite").execute("select x from t").fetchone() == (1,)
+    assert "records" in json.loads((out / "feedback.json").read_text())

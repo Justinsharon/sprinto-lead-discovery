@@ -22,6 +22,7 @@ from .llm import LLM
 from .metrics import compute
 from .review import REPLY_STATUS, Reviewer
 from .scoring import recheck_certs
+from .export import export_data
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -290,6 +291,8 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
         def do_GET(self):
             if self.path == "/healthz":   # the host's health check sends no login; it reveals nothing
                 return self._json(200, {"ok": True})
+            if self.path == "/api/export":
+                return self._export()
             if not self._authorized():
                 return
             if self.path.startswith("/api/state"):
@@ -319,6 +322,22 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
             if not (clean.startswith("/dashboard/") or clean.startswith("/docs/") or clean == "/dashboard"):
                 return self.send_error(404)   # never serve data/ or the code over HTTP
             return super().do_GET()
+
+        def _export(self):
+            """The data directory as a .tar.gz, to move to another host. Off unless LEADS_EXPORT_TOKEN (24+
+            characters) is set, and it asks for that token even when the dashboard is public."""
+            want = os.environ.get("LEADS_EXPORT_TOKEN", "")
+            got = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+            _, rv = current()
+            if len(want) < 24 or rv.read_only or not hmac.compare_digest(got.encode(), want.encode()):
+                return self.send_error(404)
+            body = export_data(data_dir, rv.store)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/gzip")
+            self.send_header("Content-Disposition", 'attachment; filename="sprinto-data.tgz"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         def _redirect(self, to: str):
             self.send_response(302)

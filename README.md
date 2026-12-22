@@ -58,6 +58,8 @@ The repo ships a `Dockerfile` and a Render Blueprint (`render.yaml`): one web se
 persistent disk at `/data`. Real leads, drafts and review history live only on that disk; `data/` is
 gitignored and `.dockerignore`d, so they never reach the repo or an image.
 
+To run it on a Google Cloud VM instead, follow [deploy/gcp/README.md](deploy/gcp/README.md).
+
 1. In Render: **New → Blueprint**, pick this repo, **Apply**.
 2. Enter the three secrets it asks for: `LEADS_DASHBOARD_PASSWORD`, `OPENROUTER_API_KEY`, `HUNTER_API_KEY`.
 3. Open the service URL and log in as `growth` with that password.
