@@ -19,6 +19,9 @@ from .contacts import pick, rung_of
 API = "https://api.hunter.io/v2"
 
 
+import threading
+LOCK = threading.Lock()
+
 class HunterUnavailable(RuntimeError):
     pass
 
@@ -36,7 +39,10 @@ class Hunter:
         if self.calls >= self.max_calls:
             raise HunterUnavailable(f"Hunter call budget for this run ({self.max_calls}) spent")
         headers = {"X-API-KEY": self.key or "set-by-proxy"}
-        self.calls += 1
+        with LOCK:                 # companies are researched in parallel: the budget must hold
+            if self.calls >= self.max_calls:
+                raise HunterUnavailable(f"Hunter call budget for this run ({self.max_calls}) spent")
+            self.calls += 1
         try:
             r = self.session.get(f"{API}/{path}", params=params, headers=headers, timeout=20)
         except requests.RequestException as e:

@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
+from concurrent.futures import ThreadPoolExecutor
+
 from . import config
 from .clean import clean_html, squash
 from .llm import LLMError
@@ -27,16 +29,29 @@ NOT_COMPANY_HOSTS = ("twitter.com", "x.com", "linkedin.com", "facebook.com", "cr
 
 def read_feeds(fetcher, days: int) -> list[dict]:
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    items, seen = [], set()
-    for feed, url in config.FEEDS.items():
+    def one(feed_url):          # each feed's pages in turn; the feeds at once
+        feed, url, got = *feed_url, []
         for n in range(1, config.MAX_FEED_PAGES + 1):
             page_items = _feed_page(fetcher, url if n == 1 else f"{url}?paged={n}")
-            fresh = 0
-            for it in page_items:
-                fresh += _add_item(it, feed, since, items, seen)
-            if not page_items or not fresh:   # past the news window, or no more pages
+            got.append(page_items)
+            if not page_items or not any(_in_window(it, since) for it in page_items):
                 break
+        return feed, got
+    items, seen = [], set()
+    with ThreadPoolExecutor(config.WORKERS) as ex:
+        for feed, pages in ex.map(one, config.FEEDS.items()):
+            for page_items in pages:
+                for it in page_items:
+                    _add_item(it, feed, since, items, seen)
     return items
+
+
+def _in_window(it, since) -> bool:
+    try:
+        date = parsedate_to_datetime(it.findtext("pubDate"))
+    except (TypeError, ValueError):
+        return True
+    return not date or date >= since
 
 
 def _feed_page(fetcher, url: str) -> list:
@@ -82,37 +97,41 @@ def update_pool(pool_path, fresh: list[dict], days: int) -> list[dict]:
 
 
 def triage(items: list[dict], llm) -> list[dict]:
+    with ThreadPoolExecutor(config.WORKERS) as ex:
+        return [r for rows in ex.map(lambda i: _triage_batch(items, i, llm), range(0, len(items), 40)) for r in rows]
+
+
+def _triage_batch(items: list[dict], i: int, llm) -> list[dict]:
     out = []
-    for i in range(0, len(items), 40):
-        batch = items[i:i + 40]
-        lines = "\n".join(f"{n}. {it['headline']} -- {it['summary']}" for n, it in enumerate(batch))
-        prompt = (
-            "For each numbered headline (with its summary after --) return an object with keys: n, is_funding_round (true if a single company "
-            "announces it raised money), company (the company that raised, as written), round (one of 'pre-seed', "
-            "'seed', 'pre-series a', 'series a', 'series b', 'series c', 'series d+', 'other', 'unknown'), amount "
-            "(as written or null), b2b_software (true if the company sells software or SaaS to businesses, false "
-            "if consumer, hardware, biotech, fund, or a non-software business; null if you cannot tell), what "
-            "(under 12 words: what the company sells). Return a JSON list.\n\n" + lines
-        )
-        try:
-            res = llm.json(prompt, TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=4000)
-        except LLMError as e:
-            print(f"triage batch {i // 40 + 1} failed: {e}", flush=True)
+    batch = items[i:i + 40]
+    lines = "\n".join(f"{n}. {it['headline']} -- {it['summary']}" for n, it in enumerate(batch))
+    prompt = (
+        "For each numbered headline (with its summary after --) return an object with keys: n, is_funding_round (true if a single company "
+        "announces it raised money), company (the company that raised, as written), round (one of 'pre-seed', "
+        "'seed', 'pre-series a', 'series a', 'series b', 'series c', 'series d+', 'other', 'unknown'), amount "
+        "(as written or null), b2b_software (true if the company sells software or SaaS to businesses, false "
+        "if consumer, hardware, biotech, fund, or a non-software business; null if you cannot tell), what "
+        "(under 12 words: what the company sells). Return a JSON list.\n\n" + lines
+    )
+    try:
+        res = llm.json(prompt, TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=4000)
+    except LLMError as e:
+        print(f"triage batch {i // 40 + 1} failed: {e}", flush=True)
+        return out
+    if isinstance(res, dict):   # the model sometimes wraps the list: {"results": [...]}
+        res = next((v for v in res.values() if isinstance(v, list)), [])
+    if not res:
+        print(f"triage batch {i // 40 + 1}: model returned no rows", flush=True)
+    for r in res if isinstance(res, list) else []:
+        if not isinstance(r, dict):
             continue
-        if isinstance(res, dict):   # the model sometimes wraps the list: {"results": [...]}
-            res = next((v for v in res.values() if isinstance(v, list)), [])
-        if not res:
-            print(f"triage batch {i // 40 + 1}: model returned no rows", flush=True)
-        for r in res if isinstance(res, list) else []:
-            if not isinstance(r, dict):
-                continue
-            try:
-                n = int(r.get("n"))
-            except (TypeError, ValueError):
-                continue
-            if 0 <= n < len(batch):
-                out.append({**batch[n], **{k: r.get(k) for k in
-                                           ("is_funding_round", "company", "round", "amount", "b2b_software", "what")}})
+        try:
+            n = int(r.get("n"))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= n < len(batch):
+            out.append({**batch[n], **{k: r.get(k) for k in
+                                       ("is_funding_round", "company", "round", "amount", "b2b_software", "what")}})
     return out
 
 
@@ -121,31 +140,33 @@ def fill_rounds(rows: list[dict], fetcher, llm) -> int:
     article (the start is enough) and let the model name the round and judge B2B from the text."""
     todo = [r for r in rows if r.get("is_funding_round") and r.get("company") and r.get("b2b_software") is not False
             and str(r.get("round") or "unknown").lower() in ("unknown", "other", "")][:config.MAX_ROUND_LOOKUPS]
-    filled = 0
-    for r in todo:
-        page = fetcher.get(r["url"]) if r.get("url") else None
-        if not page or not page.ok:
-            continue
-        text = clean_html(page.html, r["url"]).text[:4000]
-        try:
-            res = llm.json(
-                f"Company: {r['company']}\nArticle start:\n{text}\n\nReturn JSON with keys: round (one of 'pre-seed', "
-                "'seed', 'pre-series a', 'series a', 'series b', 'series c', 'series d+', 'other', 'unknown'; use "
-                "'unknown' unless the article states the round), b2b_software (true, false or null, as in the headline task), "
-                "what (under 12 words: what the company sells).",
-                TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=300)
-        except LLMError:
-            continue
-        if not isinstance(res, dict):
-            continue
-        rnd = str(res.get("round") or "unknown").lower()
-        if rnd != "unknown":
-            r["round"], r["round_source"] = rnd, "funding article"
-            filled += 1
-        if res.get("b2b_software") is not None:
-            r["b2b_software"] = res["b2b_software"]
-        r["what"] = res.get("what") or r.get("what")
-    return filled
+    with ThreadPoolExecutor(config.WORKERS) as ex:
+        return sum(ex.map(lambda r: _fill_round(r, fetcher, llm), todo))
+
+
+def _fill_round(r: dict, fetcher, llm) -> int:
+    page = fetcher.get(r["url"]) if r.get("url") else None
+    if not page or not page.ok:
+        return 0
+    text = clean_html(page.html, r["url"]).text[:4000]
+    try:
+        res = llm.json(
+            f"Company: {r['company']}\nArticle start:\n{text}\n\nReturn JSON with keys: round (one of 'pre-seed', "
+            "'seed', 'pre-series a', 'series a', 'series b', 'series c', 'series d+', 'other', 'unknown'; use "
+            "'unknown' unless the article states the round), b2b_software (true, false or null, as in the headline task), "
+            "what (under 12 words: what the company sells).",
+            TRIAGE_SYSTEM, model=config.MODEL_FAST, max_tokens=300)
+    except LLMError:
+        return 0
+    if not isinstance(res, dict):
+        return 0
+    rnd = str(res.get("round") or "unknown").lower()
+    if rnd != "unknown":
+        r["round"], r["round_source"] = rnd, "funding article"
+    if res.get("b2b_software") is not None:
+        r["b2b_software"] = res["b2b_software"]
+    r["what"] = res.get("what") or r.get("what")
+    return int(rnd != "unknown")
 
 
 def rubric1(rows: list[dict]) -> tuple[list[dict], list[dict]]:

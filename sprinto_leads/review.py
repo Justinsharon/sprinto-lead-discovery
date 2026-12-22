@@ -2,6 +2,7 @@
 reject. This server sends nothing: Send opens the reviewer's own mail app, and they mark it sent.
 After each review the worker learns from it and redrafts every lead not reviewed yet, so the next
 draft opened already carries the lesson."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import queue
 import re
@@ -48,7 +49,7 @@ def draftable(lead: dict) -> bool:
 
 def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=print, only: str | None = None) -> int:
     """(Re)draft every unreviewed lead whose draft predates the newest lessons."""
-    made = 0
+    todo = []
     for lead in leads:
         lid = lead.get("domain")
         if not lid or not draftable(lead) or (only and lid != only):
@@ -60,18 +61,28 @@ def draft_pending(leads: list[dict], book: DraftBook, store: Store, llm, log=pri
         to = (lead.get("contact") or {}).get("name")
         if last and last["lessons_version"] >= store.version and last.get("contact") == to and not only:
             continue   # up to date: same lessons, same addressee (a new POC needs a new draft)
+        todo.append((lead, lid, to))
+
+    def write(job):              # the model calls at once; the book is written below, in order
+        lead = job[0]
         try:
-            v = write_draft(lead, llm, store.lessons_for(lead), store.examples_for(lead), store.version)
+            return write_draft(lead, llm, store.lessons_for(lead), store.examples_for(lead), store.version), None
         except Exception as e:  # model down: keep the old draft, say why
-            book.data.setdefault(lid, {"versions": [], "status": "pending"})["error"] = str(e)[:200]
-            book.save()
-            log(f"draft failed for {lead['company']}: {e}")
-            continue
-        book.data.setdefault(lid, {"versions": [], "status": "pending"}).pop("error", None)
-        v["contact"] = to
-        book.add_version(lid, v)
-        made += 1
-        log(f"drafted {lead['company']} (lessons v{store.version}, personalization {v['personalization']})")
+            return None, e
+
+    made = 0
+    with ThreadPoolExecutor(config.WORKERS) as ex:
+        for (lead, lid, to), (v, err) in zip(todo, ex.map(write, todo)):
+            if err:
+                book.data.setdefault(lid, {"versions": [], "status": "pending"})["error"] = str(err)[:200]
+                book.save()
+                log(f"draft failed for {lead['company']}: {err}")
+                continue
+            book.data.setdefault(lid, {"versions": [], "status": "pending"}).pop("error", None)
+            v["contact"] = to
+            book.add_version(lid, v)
+            made += 1
+            log(f"drafted {lead['company']} (lessons v{store.version}, personalization {v['personalization']})")
     return made
 
 

@@ -1,5 +1,6 @@
 """Polite fetcher. Every fetch is recorded, including the ones that fail silently elsewhere:
 Cloudflare challenges, JavaScript-only shells, robots.txt refusals and empty pages."""
+import threading
 import time
 from dataclasses import dataclass, field
 from urllib import robotparser
@@ -8,6 +9,12 @@ from urllib.parse import urljoin, urlparse
 import requests
 
 from . import config
+
+_here = threading.local()   # the company this thread researches, when a run checks several at once
+
+
+def working_on(company: str):
+    _here.lead = company
 
 
 @dataclass
@@ -29,6 +36,8 @@ class Fetcher:
 
     def __post_init__(self):
         self.session.headers.update({"User-Agent": config.USER_AGENT, "Accept-Language": "en"})
+        pool = requests.adapters.HTTPAdapter(pool_connections=32, pool_maxsize=32)   # one per worker thread
+        self.session.mount("https://", pool), self.session.mount("http://", pool)
 
     def allowed(self, url: str) -> bool:
         base = "{0.scheme}://{0.netloc}".format(urlparse(url))
@@ -45,7 +54,7 @@ class Fetcher:
     def get(self, url: str) -> Page:
         page = self._get(url)
         self.log.append({"url": url, "ok": page.ok, "status": page.status, "reason": page.reason,
-                         "at": round(time.time(), 2), "lead": self.context, "chars": len(page.html or "")})
+                         "at": round(time.time(), 2), "lead": getattr(_here, "lead", None) or self.context, "chars": len(page.html or "")})
         return page
 
     def _get(self, url: str) -> Page:

@@ -34,3 +34,21 @@ def test_real_fetcher_logs_each_page(monkeypatch):
     monkeypatch.setattr(f, "_get", lambda url: Page(url, True, 200, html="hello"))
     assert f.get("https://ex.test/").ok
     assert f.log[0]["chars"] == 5 and f.log[0]["lead"] == "Ex"
+
+
+def test_companies_are_researched_at_once_and_keep_their_order(tmp_path, monkeypatch):
+    import threading
+    import time
+    seen = []
+
+    def slow(t, fetcher, llm):
+        seen.append(threading.current_thread().name)
+        time.sleep(0.3)
+        return {**t, "verdict": "drop", "fields": {}, "pages": [], "rejected": [], "fetches_used": 0, "score": None}
+    monkeypatch.setattr(pipeline, "research", slow)
+    monkeypatch.setattr(pipeline, "draft_pending", lambda *a, **k: 0)
+    targets = [{"company": f"C{i}", "domain": f"c{i}.test", "news": {}} for i in range(6)]
+    start = time.time()
+    path = pipeline.run(tmp_path, 6, 7, fetcher=F(), llm=L(), hunter=H(), targets=targets)
+    assert time.time() - start < 1.2 and len(set(seen)) > 1                  # not 6 x 0.3 s in turn
+    assert [l["company"] for l in json.loads(path.read_text())["leads"]] == [f"C{i}" for i in range(6)]

@@ -12,6 +12,10 @@ import requests
 from . import config
 
 
+import threading
+_COUNT = threading.Lock()
+
+
 class LLMError(RuntimeError):
     pass
 
@@ -59,9 +63,10 @@ class LLM:
             raise LLMError(f"Claude API error {e.status_code}: {e.message}") from e
         except a.APIConnectionError as e:
             raise LLMError(f"cannot reach the Claude API: {e}") from e
-        self.calls += 1
         inp, out = config.PRICES.get(r.model, config.PRICES.get(model, (0, 0)))
-        self.cost_usd += (r.usage.input_tokens * inp + r.usage.output_tokens * out) / 1e6
+        with _COUNT:   # companies are researched in parallel
+            self.calls += 1
+            self.cost_usd += (r.usage.input_tokens * inp + r.usage.output_tokens * out) / 1e6
         if r.stop_reason == "refusal":
             raise LLMError("model declined the request")
         if r.stop_reason == "max_tokens":
@@ -103,7 +108,8 @@ class LLM:
             if r.status_code != 200:
                 msg = (data.get("error") or {}).get("message") or r.text[:200]
                 raise LLMError(f"Gemini API {r.status_code}: {msg}")
-            self.calls += 1
+            with _COUNT:   # companies are researched in parallel
+                self.calls += 1
             cand = (data.get("candidates") or [{}])[0]
             if cand.get("finishReason") == "MAX_TOKENS":
                 raise LLMError("model reply cut off at max_tokens")
@@ -164,8 +170,9 @@ class LLM:
                         data = r.json()
                 if "error" in data:
                     raise LLMError(str(data["error"]))
-                self.calls += 1
-                self.cost_usd += float((data.get("usage") or {}).get("cost") or 0)
+                with _COUNT:   # companies are researched in parallel
+                    self.calls += 1
+                    self.cost_usd += float((data.get("usage") or {}).get("cost") or 0)
                 choice = data["choices"][0]
                 content = choice["message"].get("content")
                 if not isinstance(content, str) or not content.strip():

@@ -66,7 +66,8 @@ MAX_COMPANIES = int(os.environ.get("LEADS_MAX_COMPANIES", "13"))          # shor
 # --- Scraping loop (Evidence Map) ----------------------------------------------
 MAX_RESEARCH_FETCHES = 4      # worst case: 4 fetches beyond the homepage
 MAX_CONTACT_FETCHES = 3       # contact discovery gets its own, smaller budget
-FETCH_TIMEOUT = 15
+FETCH_TIMEOUT = int(os.environ.get("LEADS_FETCH_TIMEOUT", "8"))   # a slow site must not hold up the run
+WORKERS = int(os.environ.get("LEADS_WORKERS", "8"))     # companies, feeds and model calls checked at once
 MAX_PAGE_BYTES = 2_000_000
 PAGE_TEXT_CHARS = 14_000      # what the model sees per page, after cleaning
 USER_AGENT = "Mozilla/5.0 (compatible; SprintoLeadResearch/0.1; public pages only)"
