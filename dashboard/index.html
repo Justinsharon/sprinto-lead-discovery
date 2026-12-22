@@ -122,6 +122,20 @@ dialog .dh { display: flex; align-items: center; gap: 12px; padding: 14px 20px; 
 #drawer { margin: 0 0 0 auto; width: min(720px, 100vw); height: 100dvh; max-height: none; border: 0; border-radius: 24px 0 0 24px; } #drawer[open] { display: flex; flex-direction: column; overflow: hidden; } #drawer .top { padding: 18px 22px 0; border-bottom: 1px solid var(--border); } #drawer .top > div:first-child { display: flex; align-items: start; gap: 10px; } #drawer h2 { font-size: 26px; font-weight: 700; letter-spacing: -.035em; flex: 1; }
 .tabs { display: flex; gap: 4px; margin-top: 10px; } .tabs button { border: 0; border-radius: 0; background: none; padding: 8px 10px; color: var(--text-secondary); border-bottom: 3px solid transparent; } .tabs button[aria-selected="true"] { color: var(--text-primary); border-color: var(--accent); }
 #dbody { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 24px; display: flex; flex-direction: column; } #dbody > #mailb { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 0; overflow: visible; } #dbody #mailb textarea { min-height: 340px; flex: 1; resize: none; line-height: 1.55; } #dbody #mailb input { font-weight: 600; }
+/* live: logos, chips, bubbles and icons in place of plain text */
+.av { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-weight: 700; font-size: 14px; overflow: hidden; } .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 5px; } .av.me { background: var(--accent); color: var(--on-accent); }
+.av, .conv .av img, .m .av img { box-shadow: 0 0 0 1px var(--border); } .ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.counters { gap: 8px; } .counters li { background: var(--surface-1); border-radius: 14px; padding: 3px 14px; gap: 8px; } .counters li.hot { box-shadow: inset 0 0 0 2px var(--accent); } .counters li.hot b { color: var(--accent); } .counters li.black { background: var(--ink); color: var(--on-ink); } .counters li.black b { color: inherit; }
+.who { display: flex; gap: 9px; align-items: center; } .who > div { min-width: 0; } #fit .scr { display: flex; align-items: center; gap: 6px; } #fit .scr .txt { text-decoration: none; font-weight: 700; color: var(--accent); min-height: 20px; } .scr .sig { width: 46px; height: 6px; margin: 0; gap: 1px; } .scr .sig i { border-radius: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 3px 4px; max-height: 45px; overflow: hidden; } .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 21px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 500; line-height: 21px; white-space: nowrap; text-decoration: none; } .chip > span { overflow: hidden; text-overflow: ellipsis; } a.chip:hover { background: var(--track); } .chip.gap { background: var(--accent-soft); color: var(--accent); } .chip.black { background: var(--ink); color: var(--on-ink); } a.chip.black:hover { background: var(--ink); filter: brightness(1.3); } a.chip.gap:hover { background: var(--accent-soft); filter: brightness(.96); }
+#fit td { vertical-align: middle; padding-top: 4px; padding-bottom: 4px; } #fit .who { gap: 8px; } #fit .co { white-space: nowrap; } #fit td:first-child { padding-right: 4px; } #fit .em { font-size: 13px; } .ok { display: inline-flex; align-items: center; gap: 4px; color: var(--good-text); font-size: 13px; font-weight: 550; } #runstart { background: var(--ink); color: var(--on-ink); border-color: var(--ink); } #runstart:hover { filter: brightness(1.3); }
+#mail { background: linear-gradient(160deg, var(--surface-1) 30%, color-mix(in srgb, #c9a5ff 16%, var(--surface-1)) 68%, color-mix(in srgb, #ff9d7a 22%, var(--surface-1))); } #mail input, #mail textarea { border-color: transparent; box-shadow: 0 1px 3px rgb(20 20 30 / .07); } #mail .btn-primary { padding: 8px 20px; font-weight: 650; } .facts { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; } .facts .chip { background: var(--surface-1); padding: 0 6px; gap: 3px; } .facts { flex-wrap: nowrap; }
+.conv { grid-template-columns: 32px auto minmax(0, 1fr); column-gap: 9px; row-gap: 2px; align-items: center; } .conv .av { grid-row: 1 / 3; } .conv.conv.conv b { grid-area: 1 / 2; } .conv.conv.conv .sub { grid-area: 1 / 3; } .conv.conv.conv .tag { grid-area: 2 / 2 / 3 / 4; justify-self: start; }
+#chain { display: flex; flex-direction: column; gap: 10px; } #p-live #chain > :first-child { margin-top: auto; } .m, .m:first-child, .m.them, .m.them + .m { display: flex; gap: 8px; border: 0; padding: 0; margin: 0; background: none; max-width: 90%; flex: none; align-self: flex-start; } .m .av { width: 28px; height: 28px; font-size: 13px; align-self: end; } .m .bub { min-width: 0; background: var(--surface-2); border-radius: 16px 16px 16px 5px; padding: 8px 13px 10px; } #chain .m.us { flex-direction: row-reverse; align-self: flex-end; } .m.us .bub { background: var(--accent-soft); border-radius: 16px 16px 5px 16px; } .m .by { gap: 16px; }
+#read { background: var(--accent); color: var(--on-accent); } #read h2 { opacity: .92; } #read .kv > span:first-child, #read .empty { color: inherit; opacity: .88; } #read .lab { display: flex; gap: 9px; align-items: center; margin-bottom: 8px; } #read .lab b { font-size: 20px; line-height: 1.2; letter-spacing: -.025em; } #read .lab span { opacity: .92; } #read blockquote { background: rgb(255 255 255 / .16); border-radius: 12px; padding: 6px 11px; margin-bottom: 7px; font-weight: 600; }
+.log li { grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; border: 0; padding: 3px 0; position: relative; } .log li:first-child { padding-top: 0; } .log .dot { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); color: var(--text-secondary); position: relative; z-index: 1; } .log .dot.out { background: var(--accent-soft); color: var(--accent); } .log .dot.in { background: var(--ink); color: var(--on-ink); } .log .dot.cal { background: color-mix(in srgb, var(--good) 16%, var(--surface-1)); color: var(--good-text); } .log .dot.mute { background: var(--accent); color: var(--on-accent); } .log li:not(:last-child)::before { content: ""; position: absolute; left: 12.5px; top: 50%; height: 100%; width: 1px; background: var(--border); }
+.mt { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 11px; align-items: center; padding: 8px; border-radius: 16px; background: var(--surface-2); margin-bottom: 8px; } .mt .day { background: var(--ink); color: var(--on-ink); border-radius: 11px; text-align: center; padding: 5px 0 6px; font-size: 13px; line-height: 1.15; } .mt .day b { display: block; font-size: 22px; letter-spacing: -.03em; } .mt .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) { .counters { display: grid; grid-template-columns: 1fr 1fr; } .counters li { white-space: normal; line-height: 1.2; align-items: center; min-height: 40px; } .counters b { white-space: nowrap; } }
 #tip { position: fixed; z-index: 40; pointer-events: none; background: var(--ink); color: var(--on-ink); font-size: 13px; padding: 6px 10px; border-radius: 10px; max-width: 280px; margin: 0; border: 0; inset: auto; } #tip:empty { display: none; }
 #toast { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 30; max-width: 92vw; background: var(--ink); color: var(--on-ink); padding: 9px 16px; border-radius: 999px; }
 
@@ -150,7 +164,7 @@ dialog .dh { display: flex; align-items: center; gap: 12px; padding: 14px 20px; 
 <main>
 <div id="p-live">
   <section class="p" id="fit" aria-label="ICP-fit companies"><div class="h"><h2>ICP-fit companies</h2><button class="quiet" id="morefit" hidden></button><span class="sp"></span><div class="ctl" id="ctl"></div></div>
-    <div id="live" role="status"></div><div class="b"><table><colgroup><col style="width:14%"><col style="width:35%"><col style="width:12%"><col style="width:13%"><col style="width:26%"></colgroup>
+    <div id="live" role="status"></div><div class="b"><table><colgroup><col style="width:19%"><col style="width:35%"><col style="width:12%"><col style="width:11%"><col style="width:23%"></colgroup>
       <thead><tr><th>Company</th><th>Why it fits</th><th>Contact</th><th>Designation</th><th>Email</th></tr></thead><tbody id="rows"></tbody></table></div></section>
   <section class="p" id="mail" aria-label="Review and send"><div class="h"><h2>Review and send</h2><span class="sp"></span><span id="mailst"></span></div><div class="b" id="mailb"></div></section>
   <section class="p" id="list" aria-label="Conversations"><div class="h"><h2>Conversations</h2></div><div class="b" id="convs"></div></section>
@@ -274,6 +288,13 @@ async function api(path, body) {
 const LABEL = {interested: ["Interested", "good"], confirms: ["Interested", "good"], counter_proposes: ["Interested", "good"], ack: ["Interested", "good"], question: ["Needs more info", "info"], maybe: ["Hesitant", "warn"],
   not_interested: ["Not interested", ""], opt_out: ["Not interested", ""], out_of_office: ["Away", ""], needs_human: ["Needs a person", "bad"], unclear: ["Unclear", "bad"]};
 const labelOf = (kind, wary) => kind === "question" && wary ? ["Hesitant", "warn"] : LABEL[kind] || ["Waiting", ""];
+const ICON = {money: "M12 4v16M16 7.5C15 6 13.5 5.7 12 5.7c-2.2 0-4 1-4 3s1.800 2.7 4 3.200 4 1.200 4 3.200-1.800 3.200-4 3.200c-1.7 0-3.300-.5-4.200-2", shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9.500 9.500l5 5M14.500 9.500l-5 5", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1-4 4-5 7-5s6 1 7 5", bag: "M5 8h14v11H5zM9 8V5h6v3", people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c.5-3 3-4.500 6-4.500s5.500 1.500 6 4.500M16 5.500a3 3 0 0 1 0 5.500M18 14.7c1.7.7 2.7 2.200 3 4.300", check: "M5 12.500l4.500 4.500L19 7.500",
+  out: "M5 12h13M13 6l6 6-6 6", in: "M20 5v7H6M11 7l-5 5 5 5", eye: "M2.500 12S6 6 12 6s9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z", cal: "M5 6h14v14H5zM5 10h14M9 3.500V7M15 3.500V7", mute: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM6 6l12 12", sync: "M5 9a7.500 7.500 0 0 1 13-2l1 1.500M19 15a7.500 7.500 0 0 1-13 2l-1-1.500M19 4v4.500h-4.500M5 20v-4.500h4.500"};
+const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+/* the company's own site icon; its first letter shows until it loads, or if there is none */
+const logo = (l) => `<span class="av" aria-hidden="true">${esc((l.company || "?")[0].toUpperCase())}${/^[a-z0-9.-]+$/i.test(l.domain || "") ? `<img src="https://www.google.com/s2/favicons?domain=${l.domain}&sz=64" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`;
+const chip = (icon, t, u, cls = "") => { const x = `${icon ? ic(icon) : ""}<span>${esc(t)}</span>`; return safeUrl(u) ? `<a class="chip ${cls}" href="${safeUrl(u)}" target="_blank" rel="noopener">${x}</a>` : `<span class="chip ${cls}">${x}</span>`; };
+const shortMoney = (a) => String(a || "").replace(/([\d.,]+)\s*(million|billion)\b/i, (_, n, u) => { const x = parseFloat(n.replace(/,/g, "")); return (x ? +x.toFixed(1) : n) + (/^b/i.test(u) ? "B" : "M"); });
 const tag = ([t, c]) => `<span class="tag ${c}">${t}</span>`;
 const readingOf = (t) => t?.readings?.at(-1) || (LABEL[t?.reply_kind] ? {kind: t.reply_kind, wary: t.wary, reason: t.reply_note, quote: ""} : null);
 
@@ -286,22 +307,20 @@ const sentCount = () => Object.values(S.drafts).filter((d) => d.status === "sent
 function renderCounters() {
   const rt = S.metrics?.reply_time?.avg_s, secs = rt == null ? "–" : rt < 120 ? rt + " s" : Math.round(rt / 60) + " min";
   set($("#counters"), [[sentCount(), "emails sent"], [replyCount(), "replies received"], [meetings().length, "meetings booked"], [secs, "average reply time"]]
-    .map(([n, t]) => `<li><b>${n}</b>${t}</li>`).join(""));
+    .map(([n, t], i) => `<li class="${i === 2 ? "hot" : i === 3 ? "black" : ""}"><b>${n}</b>${t}</li>`).join(""));
 }
 
 /* ---- ICP-fit companies ---- */
 function reasons(l) {
-  const F = l.fields || {}, n = l.news || {}, out = [], val = (k) => F[k]?.value, add = (t, u) => out.push(u && /^https?:/.test(u) ? link(u, t) : `<span>${esc(t)}</span>`);
-  const list = (k, m = 2) => { const x = val(k); return Array.isArray(x) ? x.slice(0, m).map((i) => i?.name || i).join(", ") : x; };
-  if (n.round || n.amount) add(["Raised", n.amount, String(n.round || "").replace(/\b[a-z]/g, (c) => c.toUpperCase())].filter(Boolean).join(" "), n.url); else if (n.headline) add("Funding news", n.url);
+  const F = l.fields || {}, n = l.news || {}, out = [], val = (k) => F[k]?.value, first = (k) => { const x = val(k), y = Array.isArray(x) ? x[0]?.name || x[0] : x; return String(y || "").trim(); };
+  if (n.round || n.amount) out.push(chip("money", [shortMoney(n.amount), roundOf(n)].filter(Boolean).join(" "), n.url, "black")); else if (n.headline) out.push(chip("money", "Funding news", n.url, "black"));
   const by = Object.fromEntries(earned(l).map((x) => [x.key, x.proof]));
-  if (by.cert_gap) { const c = val("certifications"), odd = (l.flags || []).some((f) => f.startsWith("runs a trust center"));
-    add(c?.length ? cutTo(fmtVal(c), 40) : odd ? "trust centre shows no certificate" : "no SOC 2 found", by.cert_gap.url); }
-  if (by.compliance_intent && list("compliance_roles")) add("hiring " + cutTo(list("compliance_roles", 1).trim(), 26), F.compliance_roles.url);
-  if (by.enterprise_pressure) list("enterprise_customers") ? add("sells to " + cutTo(list("enterprise_customers", 1), 24), F.enterprise_customers.url) : add("sells to enterprises", by.enterprise_pressure.url);
-  if (val("headcount")) add(val("headcount") + " staff", F.headcount.url); else if (val("open_roles") >= 5) add(val("open_roles") + " open roles", F.open_roles.url);
-  if (by.regulated && out.length < 4) add("customers in " + list("regulated_buyers"), F.regulated_buyers?.url);
-  return out.join(", ");
+  if (by.cert_gap) { const c = val("certifications"), odd = (l.flags || []).some((f) => f.startsWith("runs a trust center")); out.push(chip("shield", c?.length ? cutTo(fmtVal(c), 28) : odd ? "No certificate" : "No SOC 2", by.cert_gap.url, "gap")); }
+  if (by.compliance_intent && first("compliance_roles")) out.push(chip("user", "Hiring " + cutTo(first("compliance_roles").replace(/\s[-–].*/, ""), 24), F.compliance_roles.url));
+  if (by.enterprise_pressure) out.push(first("enterprise_customers") ? chip("bag", "Sells to " + cutTo(first("enterprise_customers").replace(/\s[-–].*/, ""), 20), F.enterprise_customers.url) : chip("bag", "Sells to enterprises", by.enterprise_pressure.url));
+  if (val("headcount")) out.push(chip("people", val("headcount") + " staff", F.headcount.url)); else if (val("open_roles") >= 5) out.push(chip("people", val("open_roles") + " open roles", F.open_roles.url));
+  if (by.regulated && out.length < 4) out.push(chip("bag", "Customers in " + first("regulated_buyers"), F.regulated_buyers?.url));
+  return out.join("");
 }
 const score = (l) => l.score?.total || 0;
 function fitList() {
@@ -310,9 +329,9 @@ function fitList() {
 }
 function renderFit() {
   const [q, r] = fitList(), row = (l) => { const e = l.email || {};
-    return `<tr data-id="${esc(l.domain)}" aria-selected="${PICK === l.domain}"><td><button class="co" data-ev="${esc(l.domain)}">${esc(l.company)}</button><button class="txt" data-ev="${esc(l.domain)}" aria-label="Score ${score(l)} of 100, see the evidence for ${esc(l.company)}">${score(l)}/100</button></td>
-      <td><div class="why">${cap(reasons(l)).replace(/^(<[^>]+>)(.)/, (_, a, b) => a + b.toUpperCase())}</div></td><td>${esc(l.contact.name)}</td><td>${esc(l.contact.title)}</td>
-      <td>${e.address ? esc(e.address) : '<span class="sub">not found</span>'}<br>${isSent(l) ? '<span class="tag good">Sent</span>' : e.address ? `<span class="sub">${e.verified ? "verified" : "not verified"}</span>` : ""}</td></tr>`; };
+    return `<tr data-id="${esc(l.domain)}" aria-selected="${PICK === l.domain}"><td><div class="who">${logo(l)}<div><button class="co" data-ev="${esc(l.domain)}">${esc(l.company)}</button><div class="scr"><button class="txt num" data-ev="${esc(l.domain)}" aria-label="Score ${score(l)} of 100, see the evidence for ${esc(l.company)}">${score(l)}</button>${sigBar(l)}</div></div></div></td>
+      <td><div class="chips">${reasons(l)}</div></td><td>${esc(l.contact.name)}</td><td class="sub">${esc(l.contact.title)}</td>
+      <td class="em">${e.address ? esc(e.address) : '<span class="sub">not found</span>'}<br>${isSent(l) ? `<span class="tag good">Sent</span>` : e.address ? (e.verified ? `<span class="ok">${ic("check")}Verified</span>` : '<span class="sub">Not verified</span>') : ""}</td></tr>`; };
   set($("#rows"), [...q, ...(ALLFIT ? r : [])].map(row).join("") || `<tr><td colspan="5" class="empty">No qualified company yet. Press “Find new leads”.</td></tr>`);
   $("#morefit").hidden = !r.length; $("#morefit").textContent = ALLFIT ? "Qualified only" : `+ ${r.length} to review`;
 }
@@ -344,7 +363,8 @@ function renderMail() {
   const key = [PICK, d?.status, d?.versions?.length, text?.subject, text?.body, live(), d?.error].join("|");
   if (key === MAILKEY || (DIRTY && MAILKEY.startsWith(PICK + "|") && !sent) || BUSY) return;
   MAILKEY = key; DIRTY = false; $("#mailst").innerHTML = sent ? `<span class="sub">Sent ${clock(d.sent.at)}</span>` : "";
-  const who = `<div><b>${esc(l.contact.name)}</b>, ${esc(l.contact.title)}, ${esc(l.company)}</div>`;
+  const FACT = {funding: "Funding", buyer: "Buyer", regulated_buyers: "Industry", enterprise_customers: "Customers", compliance_roles: "Hiring", open_roles: "Open roles", certifications: "Certification", headcount: "Team size", security_features: "Security", cloud_stack: "Cloud", enterprise_tier: "Enterprise plan"}, used = (last?.facts_used || []).map((f) => FACT[f] || cap(String(f).replaceAll("_", " ")));
+  const who = `<div class="who">${logo(l)}<div><b>${esc(l.contact.name)}</b><div class="sub">${esc(l.contact.title)}, ${esc(l.company)}</div></div></div>${used.length ? `<div class="facts"><span class="sub">Built from</span>${used.slice(0, 3).map((f) => chip("check", f)).join("")}</div>` : ""}`;
   if (!text) { box.innerHTML = who + `<p class="empty">${d?.error ? "The email could not be written: " + esc(d.error) : "Writing the email…"}</p>`; return; }
   box.innerHTML = `${who}<label class="sr" for="subj">Subject</label><input id="subj" autocomplete="off" value="${esc(text.subject)}" ${sent ? "readonly" : ""}>
     <label class="sr" for="body">Message</label><textarea id="body" ${sent ? "readonly" : ""}>${esc(text.body)}</textarea>
@@ -381,21 +401,21 @@ function renderTalk() {
   // follow the newest activity, unless someone just picked a conversation or is typing in one
   if (C.length && newest !== SEEN && Date.now() - MANUAL > 15000 && !$("#chain").contains(document.activeElement?.closest("textarea"))) CONV = C[0].l.domain;
   SEEN = newest; if (!C.some((c) => c.l.domain === CONV)) CONV = C[0]?.l.domain || null;
-  set($("#convs"), C.map(({l, t, h}) => `<button class="conv" data-c="${esc(l.domain)}" ${CONV === l.domain ? 'aria-current="true"' : ""}><b>${esc(l.company)}</b><span class="sub">${esc(l.contact?.name || t?.contact_name || "")}</span>${tag(stateTag(l, t))}</button>`).join("") || '<p class="empty">Emails you send show up here.</p>');
+  set($("#convs"), C.map(({l, t, h}) => `<button class="conv" data-c="${esc(l.domain)}" ${CONV === l.domain ? 'aria-current="true"' : ""}>${logo(l)}<b>${esc(l.company)}</b><span class="sub">${esc(l.contact?.name || t?.contact_name || "")}</span>${tag(stateTag(l, t))}</button>`).join("") || '<p class="empty">Emails you send show up here.</p>');
   const c = C.find((x) => x.l.domain === CONV), box = $("#chain");
   $("#talkh").textContent = c ? `Email chain: ${c.l.company}` : "Email chain";
   if (!c) { set(box, '<p class="empty">Nothing sent yet.</p>'); set($("#talkst"), ""); set($("#reading"), '<p class="empty">Shows how the agent understood the last reply.</p>'); return; }
   const {l, t, h} = c, who = l.contact?.name || t?.contact_name || "Prospect", p = t?.pending;
   set($("#talkst"), `<span class="sub">${t?.outcome === "handed_off" ? "Over to you: " + esc(cutTo(t.handoff_reason, 70)) : t?.follow_up_at && !t.outcome ? "Checks back on " + date(t.follow_up_at) : h.length === 1 ? "Waiting for their reply" : ""}</span>`);
   let html = h.map((m, i) => { const old = i < h.length - 2 && m.text.length > 130;
-    return `<div class="m ${m.who === "us" ? "us" : "them"}"><div class="by"><b>${m.who === "us" ? (i ? "Agent" : "First email") : esc(who)}</b><time>${clock(m.at)}</time></div><div class="tx ${old ? "cut" : ""}">${esc(m.text)}</div>${old ? '<button class="txt" data-full>Show all</button>' : ""}</div>`; }).join("");
+    return `<div class="m ${m.who === "us" ? "us" : "them"}">${m.who === "us" ? '<span class="av me" aria-hidden="true">S</span>' : logo(l)}<div class="bub"><div class="by"><b>${m.who === "us" ? (i ? "Agent" : "First email") : esc(who)}</b><time>${clock(m.at)}</time></div><div class="tx ${old ? "cut" : ""}">${esc(m.text)}</div>${old ? '<button class="txt" data-full>Show all</button>' : ""}</div></div>`; }).join("");
   if (h.at(-1).unread) html += '<p class="sub">The agent is reading this…</p>';
   if (p?.kind === "approve_send") html += `<div class="act"><label class="sr" for="s2body">Reply</label><textarea id="s2body">${esc(p.draft.body)}</textarea><div class="foot"><button class="btn-primary" data-s2="send">Send reply</button><button class="quiet" data-s2="cancel">I’ll take over</button></div></div>`;
   if (p?.kind === "approve_booking") html += `<div class="act"><div>They picked ${esc(p.slot.label)}.</div><div class="foot"><a class="btn btn-primary" href="${safeUrl(p.link) || "#"}" target="_blank" rel="noopener">Book on ${esc(p.via)}</a><button data-s2="booked">It’s booked</button><button class="quiet" data-s2="taken">That time was taken</button></div></div>`;
   const typing = box.contains(document.activeElement?.closest("textarea")) && box.dataset.id === CONV;
   if (!typing && set(box, html)) { box.dataset.id = CONV; box.scrollTop = box.scrollHeight; box.querySelector(".m:last-of-type")?.classList.add("isnew"); }
   const r = readingOf(t);
-  set($("#reading"), r ? `<div class="kv" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tag(labelOf(r.kind, r.wary))}<b>${esc(l.company)}</b></div>${r.quote ? `<div class="kv"><span>Exact words</span><blockquote>“${esc(r.quote)}”</blockquote></div>` : ""}${r.reason ? `<div class="kv"><span>Reason</span><span>${esc(r.reason)}</span></div>` : ""}` : '<p class="empty">No reply yet.</p>');
+  set($("#reading"), r ? `<div class="lab">${logo(l)}<div><b>${labelOf(r.kind, r.wary)[0]}</b><br><span>${esc(l.company)}</span></div></div>${r.quote ? `<blockquote aria-label="Their exact words">“${esc(r.quote)}”</blockquote>` : ""}${r.reason ? `<div>${esc(r.reason)}</div>` : ""}` : '<p class="empty">No reply yet.</p>');
 }
 
 /* ---- action log: everything, newest first, silence included ---- */
@@ -415,22 +435,24 @@ function plain(msg, co) {
   if (msg === "slot still free") return `Checked that ${co}’s time is still free`;
   return `${co}: ${msg}`;
 }
+const logKind = (m) => m === "their reply arrived" ? "in" : /^reply read/.test(m) ? "eye" : / reply sent by/.test(m) ? "out" : /^(check_calendar|slot|meeting)/.test(m) ? "cal" : /^handed/.test(m) ? "user" : "sync";
+const logLi = (k, at, html) => `<li><span class="dot ${k}">${ic(k)}</span><span>${html}</span><time>${clock(at)}</time></li>`;
 function renderLog() {
   const E = []; let n = 0;
   for (const l of leads()) if (l.domain && isSent(l)) {
-    E.push({at: draftOf(l).sent.at, n: n++, html: `Sent the first email to ${esc(l.company)}`});
-    for (const e of S.s2?.[l.domain]?.log || []) { const [a, quiet] = plain(e.msg, l.company).split("|"); if (a) E.push({at: e.at, n: n++, html: esc(a)}); if (quiet) E.push({at: e.at, n: n++, html: `<b>Deliberately did not reply</b>: ${esc(quiet)}`}); }
+    E.push({at: draftOf(l).sent.at, n: n++, k: "out", html: `Sent the first email to <b>${esc(l.company)}</b>`});
+    for (const e of S.s2?.[l.domain]?.log || []) { const [a, quiet] = plain(e.msg, l.company).split("|"); if (a) E.push({at: e.at, n: n++, k: logKind(e.msg), html: esc(a).replace(esc(l.company), `<b>${esc(l.company)}</b>`)}); if (quiet) E.push({at: e.at, n: n++, k: "mute", html: `<b>Deliberately did not reply</b>: ${esc(quiet)}`}); }
   }
   E.sort((a, b) => new Date(b.at) - new Date(a.at) || b.n - a.n);
-  set($("#actions"), E.slice(0, 60).map((e) => `<li><time>${clock(e.at)}</time><span>${e.html}</span></li>`).join("") || '<li><span></span><span class="empty">Nothing yet.</span></li>');
+  set($("#actions"), E.slice(0, 60).map((e) => logLi(e.k, e.at, e.html)).join("") || '<li style="display:block" class="empty">Nothing yet.</li>');
 }
 
 /* ---- meetings ---- */
 const meetings = () => Object.entries(S.s2 || {}).filter(([id, t]) => t.meeting_status === "confirmed" && draftOf({domain: id})?.status === "sent").map(([id, t]) => ({id, t, start: t.booking?.start || t.slot?.start})).sort((a, b) => new Date(a.start) - new Date(b.start));
 function renderMeetings() {
-  const when = (x) => new Date(x).toLocaleString("en-GB", {timeZone: IST, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
-  set($("#meetings"), meetings().length ? `<table><thead><tr><th>Who</th><th>When (IST)</th><th>Invite</th></tr></thead><tbody>${meetings().map(({t, start}) => `<tr><td><b>${esc(t.company)}</b><br>${esc(t.contact_name)}</td><td class="num">${start ? when(start) : esc(t.slot?.label)}</td>
-    <td>${t.booking?.event_id ? (safeUrl(t.booking.link) ? `<a href="${safeUrl(t.booking.link)}" target="_blank" rel="noopener">Sent</a>` : "Sent") : "By you"}</td></tr>`).join("")}</tbody></table>` : '<p class="empty">No meeting booked yet.</p>');
+  const f = (x, o) => new Date(x).toLocaleString("en-GB", {timeZone: IST, ...o});
+  set($("#meetings"), meetings().map(({t, start}) => `<div class="mt"><div class="day">${start ? `${f(start, {month: "short"})}<b>${f(start, {day: "numeric"})}</b>${f(start, {weekday: "short"})}` : "–"}</div><div><b>${esc(t.company)}</b><div class="sub">${esc(t.contact_name)}</div><div class="num">${start ? f(start, {hour: "2-digit", minute: "2-digit"}) + " IST" : esc(t.slot?.label)}</div>
+    <span class="ok">${t.booking?.event_id ? ic("check") + (safeUrl(t.booking.link) ? `<a href="${safeUrl(t.booking.link)}" target="_blank" rel="noopener">Invite sent</a>` : "Invite sent") : "Booked by you"}</span></div></div>`).join("") || '<p class="empty">No meeting booked yet.</p>');
 }
 
 /* ---- disagreement: how far each draft was from the version you approved ---- */
@@ -444,7 +466,7 @@ function renderDis() {
 function lineChart(el, P, H) {
   const W = el.clientWidth || 300, L = 42, B = 20, x = (i) => P.length < 2 ? (L + W) / 2 : L + 8 + i * (W - L - 18) / (P.length - 1), y = (v) => 8 + (100 - v) * (H - B - 12) / 100, step = Math.ceil(P.length / (W / 34));
   set(el, `<svg width="${W}" height="${H}" role="img" aria-label="${esc(P.map((p) => p[1]).join("; "))}">${(H > 100 ? [0, 50, 100] : [0, 100]).map((g) => `<text x="${L - 8}" y="${y(g) + 4}" text-anchor="end">${g}%</text><line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--border)"/>`).join("")}
-    <path d="${P.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[0])).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M${x(0)},${y(0)}${P.map((p, i) => "L" + x(i) + "," + y(p[0])).join("")}L${x(P.length - 1)},${y(0)}Z" fill="var(--accent)" opacity=".1"/><path d="${P.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p[0])).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     ${P.map((p, i) => `<circle class="hit" cx="${x(i)}" cy="${y(p[0])}" r="14" data-tip="${esc(p[1])}"/><circle cx="${x(i)}" cy="${y(p[0])}" r="4.5" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="2" pointer-events="none"/>${i % step ? "" : `<text x="${x(i)}" y="${H - 2}" text-anchor="middle">${i + 1}</text>`}`).join("")}</svg>`);
 }
 function columns(el, P, H) {
@@ -509,8 +531,8 @@ $("#drawer").addEventListener("close", () => { homeMail(); OPEN = null; if (S) r
 /* ---- steps in the open conversation ---- */
 function renderHist() {
   const l = byId(CONV), t = S.s2?.[CONV]; if (!l) return set($("#histb"), '<p class="empty">Choose a conversation.</p>');
-  const h = S.hubspot_leads?.[CONV], E = [...(t?.log || [])].reverse().flatMap((e) => { const [a, quiet] = plain(e.msg, l.company).split("|"); return [...(quiet ? [[e.at, `<b>Deliberately did not reply</b>: ${esc(quiet)}`]] : []), ...(a ? [[e.at, esc(a)]] : [])]; });
-  set($("#histb"), `<p class="lead">${h?.synced_at && !h.error ? (safeUrl(h.deal_url) ? link(h.deal_url, "Logged in HubSpot") : "Logged in HubSpot") + ". " : ""}<button class="txt" data-ev="${esc(CONV)}">Why ${esc(l.company)}</button></p><ol class="log">${E.map(([at, x]) => `<li><time>${clock(at)}</time><span>${x}</span></li>`).join("")}<li><time>${clock(draftOf(l).sent.at)}</time><span>Sent the first email</span></li></ol>`);
+  const h = S.hubspot_leads?.[CONV], E = [...(t?.log || [])].reverse().flatMap((e) => { const [a, quiet] = plain(e.msg, l.company).split("|"); return [...(quiet ? [[e.at, `<b>Deliberately did not reply</b>: ${esc(quiet)}`, "mute"]] : []), ...(a ? [[e.at, esc(a), logKind(e.msg)]] : [])]; });
+  set($("#histb"), `<p class="lead">${h?.synced_at && !h.error ? (safeUrl(h.deal_url) ? link(h.deal_url, "Logged in HubSpot") : "Logged in HubSpot") + ". " : ""}<button class="txt" data-ev="${esc(CONV)}">Why ${esc(l.company)}</button></p><ol class="log">${E.map(([at, x, k]) => logLi(k, at, x)).join("")}${logLi("out", draftOf(l).sent.at, "Sent the first email")}</ol>`);
 }
 
 /* ---- metrics ---- */
