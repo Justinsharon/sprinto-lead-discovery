@@ -159,6 +159,46 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
 .targets td, .targets th { padding: 8px 10px; font-size: 13px; } .targets th { background: var(--surface-2); }
 .targets td.num { white-space: nowrap; } .targets .why { color: var(--text-faint); font-size: 12px; margin-top: 2px; }
 .cal { font-size: 12.5px; color: var(--text-secondary); margin-top: 10px; }
+
+/* ---- research replay ---- */
+html { scroll-padding-top: 110px; }
+header { flex-wrap: wrap; row-gap: 8px; }
+header nav { flex-basis: 100%; display: flex; gap: 18px; font-size: 13px; }
+header nav a { color: var(--text-secondary); padding: 2px 0; } header nav a:hover { color: var(--text-primary); }
+.research { margin-bottom: 20px; }
+.research .rhead { display: flex; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 14px; }
+.research .rhead > div:first-child { flex: 1 1 420px; }
+.research h2 { font-size: 20px; letter-spacing: -.015em; text-wrap: balance; }
+.research .hint { margin: 4px 0 0; } .research .hint b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.research .rctl { display: flex; gap: 8px; }
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pick { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
+.pick .ptop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pick h3 { margin: 0; font-size: 16px; font-weight: 650; } .pick .bar, .stage .bar { width: 100%; }
+.pick .news { font-size: 12.5px; color: var(--text-secondary); margin: 2px 0 8px; }
+.proofs { list-style: none; margin: 12px 0; padding: 0; }
+.proofs li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.proofs .pt { font-weight: 650; font-variant-numeric: tabular-nums; }
+.proofs .lb { display: flex; align-items: center; gap: 6px; font-weight: 550; } .proofs .lb i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.proofs .q { color: var(--text-secondary); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pick .who { margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.pick .who + button { margin-top: 10px; }
+.stage { min-height: 460px; }
+.rail { display: flex; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; font-size: 12.5px; flex-wrap: wrap; }
+.rail li { padding: 4px 10px; border-radius: 999px; color: var(--text-secondary); border: 1px solid var(--border); }
+.rail li[aria-current] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.scene { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; }
+.scene h3 { margin: 0; font-size: 22px; letter-spacing: -.02em; font-weight: 650; }
+.scene h4 { margin: 16px 0 4px; font-size: 12.5px; font-weight: 550; color: var(--text-secondary); }
+.scene .big { font-size: 44px; font-weight: 650; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.pg, .cut { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 5px 0; border-top: 1px solid var(--border); }
+.pg span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pg span:last-child, .cut span:last-child { flex: none; color: var(--text-secondary); }
+.cut span:last-child { max-width: 45%; text-align: right; }
+.outcome { margin-top: 14px; font-size: 14px; }
+.isnew { animation: rise 320ms cubic-bezier(.16, 1, .3, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 1100px) { .picks, .scene { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .isnew { animation: none; } aside { transition: none; } }
 </style>
 </head>
 <body class="viz-root">
@@ -170,12 +210,30 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
   <span id="gmailbox" class="gmailbox"></span>
   <button id="csv" title="Export the shortlist with POC and email">Export CSV</button>
   <button id="theme" aria-label="Toggle dark mode">Light / Dark</button>
+  <nav aria-label="Sections"><a href="#research">Research</a><a href="#leads">Leads</a><a href="#results">Results</a><a href="#learning">Learning</a></nav>
 </header>
 <main>
   <div id="banner"></div>
+  <section class="panel research" id="research" aria-label="Research and evidence"></section>
+  <div id="said" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
   <section class="tiles" id="tiles" aria-label="Run summary"></section>
 
-  <section class="grid2" aria-label="Pipeline funnel and targets">
+  <div class="controls" id="leads" role="toolbar" aria-label="Filter">
+    <span class="chip" role="button" tabindex="0" data-f="all" aria-pressed="true">All</span>
+    <span class="chip" role="button" tabindex="0" data-f="todo" aria-pressed="false">Drafts to review</span>
+    <span class="chip" role="button" tabindex="0" data-f="done" aria-pressed="false">Reviewed</span>
+    <span class="chip" role="button" tabindex="0" data-f="qualify" aria-pressed="false">Qualified</span>
+    <span class="chip" role="button" tabindex="0" data-f="out" aria-pressed="false">Dropped / disqualified</span>
+    <input type="search" id="q" placeholder="Search company, POC, email" aria-label="Search">
+  </div>
+  <div class="legend" id="legend" aria-label="Score legend"></div>
+  <div class="card"><table aria-label="Shortlisted companies">
+    <thead><tr><th>Company</th><th>Verdict</th><th>ICP score</th><th>POC (decision-maker)</th><th>POC email</th><th>Email draft</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+  </table></div>
+  <div class="actions" id="more" style="margin:12px 0 24px"></div>
+
+  <section class="grid2" id="results" aria-label="Pipeline funnel and targets">
     <div class="panel">
       <h2>Where the leads are</h2>
       <div class="hint">Every step from funding news to a booked meeting. Grey % is the share kept from the step before.</div>
@@ -188,7 +246,7 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
     </div>
   </section>
 
-  <section class="grid2" aria-label="Learning from your edits">
+  <section class="grid2" id="learning" aria-label="Learning from your edits">
     <div class="panel chart">
       <h2>Is the agent learning from your edits?</h2>
       <div class="hint">One point per reviewed draft, in the order you reviewed them. <b>Disagreement</b>: share of words you changed (0 = approved as-is, 100 = rejected). <b>Personalization</b>: verified company facts the AI draft used, out of 3.</div>
@@ -202,20 +260,6 @@ aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; co
       <ul class="lessons" id="lessons"></ul>
     </div>
   </section>
-
-  <div class="controls" role="toolbar" aria-label="Filter">
-    <span class="chip" role="button" tabindex="0" data-f="all" aria-pressed="true">All</span>
-    <span class="chip" role="button" tabindex="0" data-f="todo" aria-pressed="false">Drafts to review</span>
-    <span class="chip" role="button" tabindex="0" data-f="done" aria-pressed="false">Reviewed</span>
-    <span class="chip" role="button" tabindex="0" data-f="qualify" aria-pressed="false">Qualified</span>
-    <span class="chip" role="button" tabindex="0" data-f="out" aria-pressed="false">Dropped / disqualified</span>
-    <input type="search" id="q" placeholder="Search company, POC, email" aria-label="Search">
-  </div>
-  <div class="legend" id="legend" aria-label="Score legend"></div>
-  <div class="card"><table aria-label="Shortlisted companies">
-    <thead><tr><th>Company</th><th>Verdict</th><th>ICP score</th><th>POC (decision-maker)</th><th>POC email</th><th>Email draft</th></tr></thead>
-    <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
-  </table></div>
 </main>
 <aside id="drawer" aria-hidden="true" aria-label="Lead detail">
   <div class="hd"><div style="flex:1" id="dhd"></div><button id="close" aria-label="Close">✕</button></div>
@@ -247,7 +291,7 @@ const MEETING = { unscheduled: "Unscheduled", pending_confirmation: "Times propo
 const OUTCOME = { booked: ["Meeting booked", "good"], not_interested: ["Not interested", "bad"], handed_off: ["Handed to you", "warn"],
   opted_out: ["Asked not to be emailed", "bad"], no_response: ["No response: closed", "bad"] };
 const RUNG = {1: "Rung 1 · Security / Compliance", 2: "Rung 2 · IT / Infra", 3: "Rung 3 · CTO / VP Eng", 4: "Rung 4 · Founder / CEO"};
-let SLOW = null;
+let SLOW = null, ALL = false;
 let S = null, FILTER = "all", SEL = null, TAB = "draft", DIRTY = false, POLL = null, REEDIT = null, OPENED = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -419,8 +463,118 @@ function renderLearning() {
     : `<li class="faint">Nothing learned yet. Edit a draft and the agent will learn from the difference.</li>`;
 }
 
+/* ---- research replay: plays the saved run back, step by step. It reads S.run only and fetches nothing. ---- */
+const R = {steps: null, at: -1, timer: null, key: ""};
+const host = (u) => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "").replace(/\/$/, "");
+/* the fact on the page that earned a signal: same tests as scoring.py */
+function proofOf(l, key) {
+  const F = l.fields || {}, n = l.news || {}, has = (k) => { const x = F[k]?.value; return Array.isArray(x) ? x.length : x; };
+  const of = (k) => ({val: fmtVal(F[k].value), quote: F[k].quote, url: F[k].url, page: F[k].page});
+  if (key === "cert_gap") {
+    if (has("certifications")) return of("certifications");
+    const read = (l.pages || []).some((p) => p.type === "trust" && p.ok);
+    return {val: read ? "Trust page read: no certification held" : "No certification found; no trust page could be read", page: "trust"};
+  }
+  if (key === "growth") {
+    if (has("open_roles") >= 5) return {...of("open_roles"), val: `${F.open_roles.value} open roles`};
+    return n.headline ? {val: `Funded ${date(n.date)}`, quote: n.headline, url: n.url, page: "news"} : has("funding_stage") ? of("funding_stage") : null;
+  }
+  if (key === "compliance_intent" && !has("compliance_roles")) return has("certifications") ? of("certifications") : null;
+  const k = (ROW_FIELDS[key] || []).find(has);
+  return k ? of(k) : null;
+}
+const earned = (l) => SIGNALS.map(([key, label, color]) => ({key, label, color, s: (l.score?.signals || []).find((x) => x.key === key)}))
+  .filter((x) => x.s?.earned).map((x) => ({...x, proof: proofOf(l, x.key) || {}})).sort((a, b) => b.s.points - a.s.points);
+const proofLi = (x, cls = "") => `<li class="${cls}"><span class="pt">+${x.s.points}</span><div><div class="lb"><i style="background:${v(x.color)}"></i>${esc(x.label)}</div>
+  <div class="q">${esc(x.proof.val || "")}${x.proof.quote && x.proof.quote !== x.proof.val ? ` “${esc(x.proof.quote)}”` : ""} ${x.proof.url ? link(/^https?:/.test(x.proof.url) ? x.proof.url : "https://" + x.proof.url, x.proof.page || "source") : ""}</div></div></li>`;
+const picks = () => leads().filter((l) => reviewable(l) && l.contact && l.score).slice(0, 3);
+function whoHtml(l) {
+  const e = l.email || {};
+  return `<b>${esc(l.contact.name)}</b>, ${esc(l.contact.title)}<br>${e.address ? `<span class="email">${esc(e.address)}</span> <span class="pill ${e.verified ? "good" : "warn"}">${e.verified ? "verified" : esc(e.confidence || "unverified") + (e.confidence ? " confidence" : "")}</span>` : '<span class="faint">no email found</span>'}`;
+}
+function buildReplay() {
+  const steps = [{t: "news", ms: 2200}], cuts = [], seen = new Set();
+  for (const r of S.run.rubric1_dropped || []) {     // one headline per reason first, so the cut reads as a rule
+    if (r.headline && !seen.has(r.rubric1_drop)) { seen.add(r.rubric1_drop); cuts.push(r); }
+    if (cuts.length === 4) break;
+  }
+  cuts.forEach((cut) => steps.push({t: "cut", cut, ms: 650}));
+  steps.push({t: "kept", ms: 1800});
+  const out = leads().find((l) => l.verdict === "disqualified" && l.short_circuit);
+  [...picks(), ...(out ? [out] : [])].forEach((l, n) => {
+    const k = n ? 0.6 : 1, add = (t, ms, x = {}) => steps.push({t, l, ms: ms * k, ...x});   // first company slow, the rest faster
+    const todo = l === out ? [] : earned(l), take = (pg) => { for (let i = 0; i < todo.length;) todo[i].proof.page === pg ? add("proof", 950, {x: todo.splice(i, 1)[0]}) : i++; };
+    add("co", 1300); take("news");
+    const P = l.pages || [];
+    P.forEach((p, i) => { add("page", 380, {p}); if (!P.slice(i + 1).some((o) => o.type === p.type)) take(p.type); });
+    todo.splice(0).forEach((x) => add("proof", 950, {x}));
+    if (l !== out) add("who", 1300);
+    add("verdict", 1600);
+  });
+  return steps;
+}
+function stageHtml(i) {
+  const cur = R.steps[i], past = R.steps.slice(0, i + 1), d = S.run.discovery || {}, isNew = (e) => e === cur ? "isnew" : "";
+  const phase = {news: 0, cut: 0, kept: 0, co: 1, page: 1, proof: 2, who: 3, verdict: 4}[cur.t];
+  const rail = `<ol class="rail">${["Read the news", "Research the site", "Score on evidence", "Find the decision-maker", "Decide"].map((x, n) => `<li ${n === phase ? 'aria-current="step"' : ""}>${x}</li>`).join("")}</ol>`;
+  if (!cur.l) {
+    const num = (n) => n == null ? "—" : Number(n).toLocaleString(), kept = past.some((e) => e.t === "kept");
+    return rail + `<div class="scene"><div><div class="big">${num(d.headlines)}</div><div class="sub">funding headlines read</div>
+      ${kept ? `<div class="isnew" style="margin-top:22px"><div class="big">${num(d.passed_rubric1 ?? leads().length)}</div><div class="sub">are Series A–C and sell software to businesses</div></div>` : ""}</div>
+      <div>${past.some((e) => e.t === "cut") ? "<h4 style=\"margin-top:0\">Dropped, with the reason</h4>" : ""}${past.filter((e) => e.t === "cut").map((e) => `<div class="cut ${isNew(e)}"><span>${esc(e.cut.headline)}</span><span>${esc(e.cut.rubric1_drop)}</span></div>`).join("")}
+      ${kept ? `<h4>Going to research</h4>${picks().map((l) => `<div class="cut isnew"><span>${esc(l.news?.headline || l.company)}</span><span>${esc(l.domain)}</span></div>`).join("")}` : ""}</div></div>`;
+  }
+  const l = cur.l, mine = past.filter((e) => e.l === l), got = mine.filter((e) => e.t === "proof"), done = cur.t === "verdict", F = l.fields || {};
+  const keys = new Set(got.map((e) => e.x.key)), sum = got.reduce((a, e) => a + e.x.s.points, 0);
+  const partial = l.score && {total: sum, min: 0, max: 0, signals: l.score.signals.map((s) => keys.has(s.key) ? s : {...s, earned: false, points: 0, settled: false})};
+  const pages = mine.filter((e) => e.t === "page");
+  return rail + `<div class="scene"><div><h3 class="${isNew(mine[0])}">${esc(l.company)}</h3><div class="sub">${esc(l.news?.headline || l.domain)}</div>
+      ${pages.length ? `<h4>Pages read</h4>` : ""}${pages.map((e) => `<div class="pg ${isNew(e)}"><span>${esc(host(e.p.url))}</span><span>${e.p.ok ? "read" : esc(String(e.p.reason || "failed").replaceAll("_", " "))}</span></div>`).join("")}</div>
+    <div>${l.verdict === "disqualified" ? "" : scoreBar(partial, l.verdict)}<ul class="proofs">${got.map((e) => proofLi(e.x, isNew(e))).join("")}</ul>
+      ${mine.some((e) => e.t === "who") ? `<div class="${cur.t === "who" ? "isnew" : ""}" style="font-size:13px">${whoHtml(l)}</div>` : ""}
+      ${done ? `<div class="outcome isnew">${badge(l.verdict)} ${l.verdict === "disqualified" ? `<div>${esc(l.short_circuit)}. Research stops here.</div>${F.certifications?.quote ? `<div class="sub">“${esc(F.certifications.quote)}”</div>` : ""}`
+        : `<span class="sub">at ${l.score.total} points. ${latest(l) ? "An email draft is ready for review." : ""}</span>`}</div>` : ""}</div></div>`;
+}
+function pickHtml(l) {
+  const n = l.news || {}, d = draftOf(l), i = leads().indexOf(l);
+  return `<article class="pick"><div class="ptop"><h3>${esc(l.company)}</h3>${badge(l.verdict)}</div><div class="news">${n.headline ? link(n.url, n.headline) : esc(l.domain)}</div>
+    ${scoreBar(l.score, l.verdict)}<ul class="proofs">${earned(l).map((x) => proofLi(x)).join("")}</ul>
+    <div class="who">${whoHtml(l)}</div><button data-pick="${i}" ${d?.status === "pending" ? 'class="btn-primary"' : ""}>${d?.status === "pending" ? "Review the email" : d?.status === "sent" ? "Open the conversation" : "Open the lead"}</button></article>`;
+}
+function renderResearch(force) {
+  const box = $("#research"), P = picks(), r = S.run, playing = R.at >= 0;
+  if (!P.length) { box.style.display = "none"; return; }
+  const key = r.generated_at + P.map((l) => l.domain + (draftOf(l)?.status || "")).join();
+  if (!force && (playing || key === R.key)) return;    // a background refresh must not restart the replay or move focus
+  R.key = key; box.style.display = "";
+  if (!playing) R.steps = buildReplay();
+  const secs = Math.round(R.steps.reduce((a, e) => a + e.ms, 0) / 1000), claims = leads().reduce((a, l) => a + (l.rejected || []).length, 0);
+  const reqs = (r.fetch_log || []).length, q = leads().filter((l) => l.verdict === "qualify").length;
+  const ctl = playing ? `<button id="rpause">${R.timer ? "Pause" : "Resume"}</button><button id="rskip">Skip to results</button>` : `<button class="btn-primary" id="rplay">Play the research (${secs} s)</button>`;
+  box.innerHTML = `<div class="rhead"><div><h2>${playing ? "How the agent found these leads" : `Top ${P.length} leads, and the evidence for each`}</h2>
+      <p class="hint">${playing ? `Replay of the run saved on ${date(r.generated_at)}, sped up.`
+        : `<b>${leads().length}</b> companies researched, <b>${q}</b> qualified.${reqs ? ` <b>${reqs.toLocaleString()}</b> page requests.` : ""} Scores come from facts on the company’s site and in the news.${claims ? ` <b>${claims}</b> model claims thrown out.` : ""}`}</p></div>
+      <div class="rctl">${ctl}</div></div><div id="rbody" class="${playing ? "stage" : "picks"}">${playing ? stageHtml(R.at) : P.map(pickHtml).join("")}</div>`;
+  if ($("#rplay")) $("#rplay").onclick = () => { R.at = 0; tick(); renderResearch(true); $("#rpause").focus(); $("#research").scrollIntoView({block: "start"}); };
+  if ($("#rskip")) $("#rskip").onclick = endReplay;
+  if ($("#rpause")) $("#rpause").onclick = (e) => { if (R.timer) { clearTimeout(R.timer); R.timer = null; } else tick(); e.target.textContent = R.timer ? "Pause" : "Resume"; };
+  box.querySelectorAll("[data-pick]").forEach((b) => { b.onclick = () => openDetail(+b.dataset.pick); });
+}
+function tick() {
+  R.timer = setTimeout(() => {
+    if (R.at + 1 >= R.steps.length) return endReplay();
+    R.at++; $("#rbody").innerHTML = stageHtml(R.at);
+    const e = R.steps[R.at]; if (e.t === "verdict") $("#said").textContent = `${e.l.company}: ${VERDICT[e.l.verdict]?.[0] || e.l.verdict}`;
+    tick();
+  }, R.steps[R.at].ms);
+}
+function endReplay() { clearTimeout(R.timer); R.timer = null; R.at = -1; renderResearch(true); $("#rplay").focus({preventScroll: true}); }
+
 function renderRows() {
-  const rows = leads().filter(matches);
+  const all = leads().filter(matches), short = !ALL && FILTER === "all" && !$("#q").value.trim();
+  const rows = short ? all.slice(0, 10) : all;
+  $("#more").innerHTML = rows.length < all.length ? `<button id="showall">Show all ${all.length} companies</button>` : "";
+  if ($("#showall")) $("#showall").onclick = () => { ALL = true; renderRows(); };
   $("#rows").innerHTML = rows.length ? rows.map((l) => { const i = leads().indexOf(l), n = l.news || {};
     const sub = n.round ? `${esc(n.round.replace(/\b\w/g, (c) => c.toUpperCase()))}${n.amount ? " · " + esc(n.amount) : ""} · ${date(n.date)}` : "";
     return `<tr tabindex="0" data-i="${i}" class="${SEL === i ? "sel" : ""}">
@@ -671,7 +825,7 @@ function render() {
   $("#legend").innerHTML = SIGNALS.map(([, label, c]) => `<span><i style="background:${v(c)}"></i>${label}</span>`).join("") + `<span><i style="background:var(--track)"></i>not earned</span><span class="faint">ticks at 40 and 70</span>`;
   const w = S.worker || {};
   $("#worker").textContent = S.read_only ? "read-only demo" : w.busy ? "learning & redrafting…" : (w.last_error ? "⚠ " + w.last_error : w.last_event || "");
-  renderTiles(); renderFunnel(); renderLearning(); renderRows(); renderGmail();
+  renderResearch(); renderTiles(); renderFunnel(); renderLearning(); renderRows(); renderGmail();
   if (SEL !== null && !DIRTY) openDetail(SEL, true);
 }
 async function refresh() {

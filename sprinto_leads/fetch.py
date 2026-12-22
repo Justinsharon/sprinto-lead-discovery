@@ -45,7 +45,7 @@ class Fetcher:
     def get(self, url: str) -> Page:
         page = self._get(url)
         self.log.append({"url": url, "ok": page.ok, "status": page.status, "reason": page.reason,
-                         "at": round(time.time(), 2), "lead": self.context, "chars": len(page.text or "")})
+                         "at": round(time.time(), 2), "lead": self.context, "chars": len(page.html or "")})
         return page
 
     def _get(self, url: str) -> Page:

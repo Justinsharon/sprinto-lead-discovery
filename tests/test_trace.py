@@ -1,6 +1,7 @@
 import json
 
 from sprinto_leads import pipeline
+from sprinto_leads.fetch import Fetcher, Page
 
 
 class F:
@@ -26,3 +27,10 @@ def test_run_writes_an_ordered_trace_without_fetching(tmp_path, monkeypatch):
     assert [e["at"] for e in t] == sorted(e["at"] for e in t)
     assert any(e["phase"] == "fetch" and e["lead"] == "Ex" for e in t)
     assert any("wrote" in e["msg"] for e in t) is False      # the trace is saved before the final line
+
+
+def test_real_fetcher_logs_each_page(monkeypatch):
+    f = Fetcher(context="Ex")
+    monkeypatch.setattr(f, "_get", lambda url: Page(url, True, 200, html="hello"))
+    assert f.get("https://ex.test/").ok
+    assert f.log[0]["chars"] == 5 and f.log[0]["lead"] == "Ex"

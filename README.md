@@ -62,8 +62,8 @@ gitignored and `.dockerignore`d, so they never reach the repo or an image.
 2. Enter the three secrets it asks for: `LEADS_DASHBOARD_PASSWORD`, `OPENROUTER_API_KEY`, `HUNTER_API_KEY`.
 3. Open the service URL and log in as `growth` with that password.
 
-On a fresh disk the dashboard starts at once (showing the demo) and runs the pipeline in the background;
-the real leads appear when the run finishes (`/data/first_run.log` has its output). To run again, open
+On a fresh disk the dashboard shows the demo. A run spends Hunter.io and model credits, so it does not start by
+itself: set `LEADS_RUN_ON_START=1` to run once on a fresh disk (`/data/first_run.log` has its output), or open
 the service's **Shell** and run `python -m sprinto_leads run`; the dashboard reloads on its own.
 
 The login is HTTP Basic auth over Render's HTTPS. `serve` refuses to listen on anything but localhost
@@ -206,7 +206,7 @@ Each run saves a `trace` in `leads.json`: every step in order, with its time and
 - the fields and score;
 - the contact found and how their email was found.
 
-The research replay in the dashboard plays this trace back. Runs from before this change have no trace; for those, the replay builds the steps from `fetch_log` and the lead pages.
+**Play the research** at the top of the dashboard replays a saved run in about 30 seconds: the headline cut, then the top three leads (pages read, quotes, points, decision-maker) and one disqualified company. It builds the steps from the saved leads, their pages and `rubric1_dropped`, so it also works for runs saved before the trace existed. It fetches nothing.
 
 ### A bounced calendar invite
 
