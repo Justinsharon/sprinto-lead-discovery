@@ -82,16 +82,23 @@ def write_draft(lead: dict, llm, lessons: list[dict], examples: list[dict], less
         f"RECIPIENT: {c.get('name')}, {c.get('title')}\n"
         f"WHY THEY FIT: ICP score {(lead.get('score') or {}).get('total')}/100\n"
         "FACTS (the only facts you may use):\n" + "\n".join(f"- {f['fact']}" for f in facts) +
+        ("\nUse at least two of these facts, keeping their names and key words as written." if len(facts) > 1 else "") +
         '\n\nReturn {"subject": "...", "body": "..."}. Sign off as "Growth Lead, Sprinto" with no name.'
     )
     res = llm.json(prompt, SYSTEM, model=config.MODEL_SMART, max_tokens=900)
     subject, body = str(res.get("subject") or "").strip(), str(res.get("body") or "").strip()
     if not body:
         raise ValueError("model returned an empty draft")
-    if lead["company"].lower() not in body.lower():       # the brief: every email names the company it is for
-        again = llm.json(prompt + f"\nThe body must name {lead['company']}.", SYSTEM, model=config.MODEL_SMART, max_tokens=900)
-        if lead["company"].lower() in str(again.get("body") or "").lower():
-            subject, body = str(again.get("subject") or subject).strip(), str(again["body"]).strip()
+    # checked in code: the email names its company and uses two facts when two are known. One rewrite, kept only if better.
+    need = min(2, len(facts))
+    meets = lambda sub, txt: (lead["company"].lower() in txt.lower(), min(need, len(personalization(sub + " " + txt, facts)["facts_used"])))
+    if meets(subject, body) < (True, need):
+        again = llm.json(prompt + f"\n\nYour last version was too general. The body must name {lead['company']} and use at least "
+                         f"{need} different facts from the list, keeping their names and key words as written.",
+                         SYSTEM, model=config.MODEL_SMART, max_tokens=900)
+        sub2, body2 = str(again.get("subject") or subject).strip(), str(again.get("body") or "").strip()
+        if body2 and meets(sub2, body2) > meets(subject, body):
+            subject, body = sub2, body2
     if lead["company"].lower() not in subject.lower():
         subject = f"{lead['company']}: {subject}" if subject else lead["company"]
     p = personalization(subject + " " + body, facts)

@@ -32,3 +32,22 @@ def test_every_email_names_the_company():
     m = LLM()
     d = write_draft(lead, m, [], [], 0)
     assert "Acme" in d["body"] and d["subject"] == "Acme: Faster bank deals" and m.n == 2
+
+
+def test_an_email_with_one_fact_is_rewritten_once_and_the_better_one_kept():
+    lead = {"company": "Acme", "domain": "acme.test", "contact": {"name": "Bo Roy", "title": "CTO"}, "news": {},
+            "fields": {"compliance_roles": {"value": ["GRC Manager"], "quote": "GRC Manager"}, "enterprise_customers": {"value": ["Northbank"], "quote": "Northbank"}}}
+
+    def draft(*bodies):
+        todo = list(bodies)
+
+        class LLM:
+            def json(self, *a, **k):
+                return {"subject": "Acme", "body": todo.pop(0)}
+        return write_draft(lead, LLM(), [], [], 0), todo
+    d, left = draft("Acme hires a GRC Manager.", "Acme hires a GRC Manager and serves Northbank.")
+    assert len(d["facts_used"]) == 2 and not left
+    d, _ = draft("Acme hires a GRC Manager.", "Hello there.")
+    assert "GRC Manager" in d["body"]                              # a worse rewrite is not used
+    _, left = draft("Acme hires a GRC Manager and serves Northbank.", "unused")
+    assert left == ["unused"]                                      # good the first time: no second call
