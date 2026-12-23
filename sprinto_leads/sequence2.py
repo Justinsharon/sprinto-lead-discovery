@@ -799,6 +799,26 @@ class Scheduler:
                     raise ValueError("not waiting for a reply right now")
             return self.view(lid)
 
+    def person_reply(self, lid: str, body: str, send) -> dict:
+        """The Growth Lead's own reply in a thread that was handed to her. Recorded only once `send(to, subject,
+        body)` has gone through. The thread stays hers: the agent does not start answering again."""
+        body = (body or "").strip()
+        if not body:
+            raise ValueError("write a reply first")
+        with self._lock:                           # two quick clicks: the second waits, sees the first, and is refused
+            v = self.view(lid) if self.started(lid) else {}
+            if v.get("pending") or v.get("outcome") != "handed_off":
+                raise ValueError("this conversation is not with you: the agent is handling it")
+            last = (v.get("history") or [{}])[-1]
+            if last.get("by") == "person" and last.get("text") == body:
+                raise ValueError("this reply was already sent")
+            subject = v.get("subject") or "Sprinto intro"
+            send(v["contact_email"], subject if subject.lower().startswith("re:") else f"Re: {subject}", body)
+            self.graph.update_state(self._cfg(lid), {
+                "history": [{**_said("us", body)[0], "by": "person"}],
+                "log": _ev("person reply sent by the Growth Lead")}, as_node="update_crm")
+            return self.view(lid)
+
     def invite_bounced(self, lid: str, why: str) -> dict:
         """Retry table, book_meeting row: the invite bounced, so retrying changes nothing. Abort: the
         booking is off, the thread goes to the Growth Lead (with an alert), the CRM is updated."""

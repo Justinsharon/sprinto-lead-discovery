@@ -89,7 +89,7 @@ td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border); vertical-alig
 .m { border-top: 1px solid var(--border); padding: 7px 0 9px; } .m:first-child { border-top: 0; padding-top: 0; } .m .by { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text-secondary); } .m .by b { color: var(--text-primary); font-weight: 600; }
 .m.them { background: var(--surface-2); border-radius: 12px; border-top: 0; padding: 8px 10px; margin: 0 -2px 8px; } .m.them + .m { border-top: 0; }
 .m .tx { white-space: pre-wrap; overflow-wrap: anywhere; } .m .tx.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
-.act { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; } .act textarea { min-height: 120px; }
+.act { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; } .act textarea { min-height: 120px; } #handbody { min-height: 58px; height: 58px; } #p-conversations #handbody { height: 120px; }
 .kv { display: grid; gap: 1px; margin-bottom: 9px; } .kv > span:first-child { font-size: 13px; color: var(--text-secondary); } blockquote { margin: 0; font-weight: 550; } 
 .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-top: 1px solid var(--border); } .log li:first-child { border: 0; padding-top: 0; } .log time { color: var(--text-secondary); font-size: 13px; line-height: 20px; }
 #dis .b { display: flex; flex-direction: column; } #dis .big { font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; } #dis svg { flex: 1; min-height: 70px; width: 100%; display: block; overflow: visible; } #dis text { fill: var(--text-secondary); font-size: 13px; }
@@ -395,10 +395,11 @@ function renderMail() {
 const chainOf = (l) => {
   const d = draftOf(l), t = S.s2?.[l.domain], f = d.final || latest(l), h = t?.history?.length ? t.history : [{who: "us", at: d.sent.at, text: `${f.subject}\n\n${f.body}`}];
   const seen = new Set(h.map((x) => x.text.trim()));
-  return [...h, ...(d.inbox || []).filter((m) => !m.fed && !m.bounce && m.text && !seen.has(m.text.trim())).map((m) => ({who: "them", at: m.at, text: m.text, unread: true}))];
+  return [...h, ...(d.inbox || []).filter((m) => !m.fed && !m.bounce && m.text && !seen.has(m.text.trim())).map((m) => ({who: "them", at: m.at, text: m.text, unread: true}))].sort((a, b) => new Date(a.at) - new Date(b.at));
 };
 const convos = () => leads().filter((l) => l.domain && isSent(l)).map((l) => ({l, t: S.s2?.[l.domain], h: chainOf(l)})).sort((a, b) => new Date(b.h.at(-1).at) - new Date(a.h.at(-1).at));
-const stateTag = (l, t) => draftOf(l).bounced ? ["Bounced", "bad"] : t?.outcome === "booked" ? ["Meeting booked", "good"] : t?.outcome === "handed_off" || t?.pending?.kind?.startsWith("approve") ? ["Needs you", "bad"] : t?.outcome === "no_response" ? ["No response", ""] : !readingOf(t) ? ["Email sent", "good"] : labelOf(readingOf(t)?.kind, readingOf(t)?.wary);
+const HAND = {};      // replies being typed, kept while the page updates
+const stateTag = (l, t) => draftOf(l).bounced ? ["Bounced", "bad"] : t?.outcome === "handed_off" && chainOf(l).at(-1).by === "person" ? ["You replied", "good"] : t?.outcome === "booked" ? ["Meeting booked", "good"] : t?.outcome === "handed_off" || t?.pending?.kind?.startsWith("approve") ? ["Needs you", "bad"] : t?.outcome === "no_response" ? ["No response", ""] : !readingOf(t) ? ["Email sent", "good"] : labelOf(readingOf(t)?.kind, readingOf(t)?.wary);
 function renderTalk() {
   const C = convos(), newest = C[0] && C[0].l.domain + C[0].h.length;
   // follow the newest activity, unless someone just picked a conversation or is typing in one
@@ -411,18 +412,21 @@ function renderTalk() {
   const {l, t, h} = c, who = l.contact?.name || t?.contact_name || "Prospect", p = t?.pending;
   set($("#talkst"), `<span class="sub">${t?.outcome === "handed_off" ? "Over to you: " + esc(cutTo(t.handoff_reason, 70)) : t?.follow_up_at && !t.outcome ? "Checks back on " + date(t.follow_up_at) : h.length === 1 ? "Email sent. Waiting for their reply" : ""}</span>`);
   let html = h.map((m, i) => { const old = i < h.length - 2 && m.text.length > 130;
-    return `<div class="m ${m.who === "us" ? "us" : "them"}">${m.who === "us" ? '<span class="av me" aria-hidden="true">S</span>' : logo(l)}<div class="bub"><div class="by"><b>${m.who === "us" ? (i ? "Agent" : "First email") : esc(who)}</b><time>${clock(m.at)}</time></div><div class="tx ${old ? "cut" : ""}">${esc(m.text)}</div>${old ? '<button class="txt" data-full>Show all</button>' : ""}${m.who === "us" && !(i === 0 && draftOf(l).bounced) ? `<div class="ok">${ic("check")}Email sent</div>` : ""}</div></div>`; }).join("");
-  if (h.at(-1).unread) html += '<p class="sub">The agent is reading this…</p>';
+    return `<div class="m ${m.who === "us" ? "us" : "them"}">${m.who === "us" ? '<span class="av me" aria-hidden="true">S</span>' : logo(l)}<div class="bub"><div class="by"><b>${m.who === "us" ? (!i ? "First email" : m.by === "person" ? "You" : "Agent") : esc(who)}</b><time>${clock(m.at)}</time></div><div class="tx ${old ? "cut" : ""}">${esc(m.text)}</div>${old ? '<button class="txt" data-full>Show all</button>' : ""}${m.who === "us" && !(i === 0 && draftOf(l).bounced) ? `<div class="ok">${ic("check")}Email sent</div>` : ""}</div></div>`; }).join("");
+  if (h.at(-1).unread && t?.outcome !== "handed_off") html += '<p class="sub">The agent is reading this…</p>';
   if (p?.kind === "approve_send") html += `<div class="act"><label class="sr" for="s2body">Reply</label><textarea id="s2body">${esc(p.draft.body)}</textarea><div class="foot"><button class="btn-primary" data-s2="send">Send reply</button><button class="quiet" data-s2="cancel">I’ll take over</button></div></div>`;
   if (p?.kind === "approve_booking") html += `<div class="act"><div>They picked ${esc(p.slot.label)}.</div><div class="foot"><a class="btn btn-primary" href="${safeUrl(p.link) || "#"}" target="_blank" rel="noopener">Book on ${esc(p.via)}</a><button data-s2="booked">It’s booked</button><button class="quiet" data-s2="taken">That time was taken</button></div></div>`;
+  const mine = t?.outcome === "handed_off" && !p && !draftOf(l).bounced;
+  if (mine) html += live() ? `<div class="act"><label class="sr" for="handbody">Your reply</label><textarea id="handbody" placeholder="Write to ${esc(who.split(" ")[0])}…"></textarea><div class="foot"><button class="btn-primary" data-s2="hand">Send reply</button></div></div>` : '<div class="act"><div class="foot"><a class="btn btn-primary" href="/oauth/google/start">Connect Gmail to reply</a></div></div>';
   const typing = box.contains(document.activeElement?.closest("textarea")) && box.dataset.id === CONV;
   if (!typing && set(box, html)) { box.dataset.id = CONV; box.scrollTop = box.scrollHeight; box.querySelector(".m:last-of-type")?.classList.add("isnew"); }
+  if (mine && $("#handbody")) { const x = $("#handbody"), id = box.dataset.id; if (!typing) x.value = HAND[id] || ""; x.oninput = () => { HAND[id] = x.value; }; }
   const r = readingOf(t);
   set($("#reading"), r ? `<div class="lab">${logo(l)}<div><b>${labelOf(r.kind, r.wary)[0]}</b><br><span>${esc(l.company)}</span></div></div>${r.quote ? `<blockquote aria-label="Their exact words">“${esc(r.quote)}”</blockquote>` : ""}${r.reason ? `<div>${esc(r.reason)}</div>` : ""}` : '<p class="empty">No reply yet.</p>');
 }
 
 /* ---- action log: everything, newest first, silence included ---- */
-const DID = {propose: "Replied to X and offered times", counter: "Offered X new times", retry: "That time was taken, offered X others", answer: "Answered X’s question and offered times", answer_only: "Answered X’s question", answer_booked: "Answered X’s question", later: "Told X we will check back later", checkin: "Checked back with X", nudge: "Followed up with X", confirm: "Confirmed the meeting with X", moved: "Confirmed the new time with X", reschedule: "Offered X new times", close: "Thanked X and closed"};
+const DID = {propose: "Replied to X and offered times", counter: "Offered X new times", retry: "That time was taken, offered X others", answer: "Answered X’s question and offered times", answer_only: "Answered X’s question", answer_booked: "Answered X’s question", later: "Told X we will check back later", person: "You replied to X", checkin: "Checked back with X", nudge: "Followed up with X", confirm: "Confirmed the meeting with X", moved: "Confirmed the new time with X", reschedule: "Offered X new times", close: "Thanked X and closed"};
 function plain(msg, co) {
   let m;
   if (msg === "their reply arrived") return `${co} replied`;
@@ -655,7 +659,8 @@ document.addEventListener("click", async (e) => {
   if (row && !t.closest("a")) return pick(row.dataset.id);
   if (c) { CONV = c.dataset.c; MANUAL = Date.now(); renderTalk(); document.querySelector(`.conv[data-c="${CONV}"]`)?.focus({preventScroll: true}); return; }
   if (t.closest("[data-full]")) { t.previousElementSibling.classList.remove("cut"); t.remove(); return; }
-  if (s2) { const p = S.s2[CONV].pending, k = s2.dataset.s2; s2.disabled = true;
+  if (s2) { const id = $("#chain").dataset.id, p = S.s2[id].pending, k = s2.dataset.s2; s2.disabled = true;
+    if (k === "hand") { s2.textContent = "Sending…"; try { await api("/api/s2/person_reply", {lead_id: id, body: $("#handbody").value}); delete HAND[id]; $("#handbody").value = ""; document.activeElement?.blur(); flash("✓ Reply sent", true); await refresh(); } catch (x) { flash("Not sent: " + x.message); } s2.textContent = "Send reply"; s2.disabled = false; return; }
     try { await (k === "send" ? api("/api/s2/approve_send", {lead_id: CONV, subject: p.draft.subject, body: $("#s2body").value, via_gmail: true}) : k === "cancel" ? api("/api/s2/approve_send", {lead_id: CONV, cancel: true}) : api("/api/s2/booking", {lead_id: CONV, ...(k === "taken" ? {taken: true} : {})})); document.activeElement?.blur(); await refresh(); }
     catch (x) { flash(x.message); s2.disabled = false; } }
 });

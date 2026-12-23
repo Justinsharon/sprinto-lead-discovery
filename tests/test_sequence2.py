@@ -426,3 +426,27 @@ def test_a_bounced_invite_aborts_the_booking_and_hands_off(tmp_path):
     v = s.view("b1")
     assert hit == ["b1"] and v["outcome"] == "handed_off" and "bounced" in v["handoff_reason"] and alerts
     assert inbox.check_invite_bounces(G(), s, tmp_path / "seen.json") == []     # each bounce acts once
+
+
+def test_her_own_reply_goes_out_only_in_a_thread_handed_to_her_and_only_once(tmp_path):
+    s, mail, _, _ = auto(tmp_path, [{"kind": "needs_human", "note": "asks for pricing"}])
+    s.reply("p1", "What does it cost?", LEAD, SENT)
+    out, send = [], lambda *m: out.append(m)
+    with pytest.raises(ValueError):
+        s.person_reply("p1", "  ", send)
+    def broken(*m):
+        raise RuntimeError("Gmail is down")
+    with pytest.raises(RuntimeError):
+        s.person_reply("p1", "Happy to share prices on a call.", broken)
+    assert all(h.get("by") != "person" for h in s.view("p1")["history"])          # not sent, so not recorded
+    v = s.person_reply("p1", "Happy to share prices on a call.", send)
+    assert len(out) == 1 and out[0][0] == SENT["to"] and out[0][1].startswith("Re: ") and mail.sent == []
+    assert v["history"][-1]["by"] == "person" and v["outcome"] == "handed_off" and v["pending"] is None
+    assert not s.takes_reply("p1")                                                 # still hers
+    with pytest.raises(ValueError):
+        s.person_reply("p1", "Happy to share prices on a call.", send)             # the second click
+    s2, _, _, _ = auto(tmp_path / "b", [{"kind": "interested"}])
+    s2.reply("p2", "yes", LEAD, SENT)
+    with pytest.raises(ValueError):
+        s2.person_reply("p2", "hello", send)                                       # the agent has this one
+    assert len(out) == 1

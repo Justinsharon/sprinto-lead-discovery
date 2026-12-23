@@ -529,6 +529,11 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                             except GmailError as e:
                                 return self._json(502, {"error": str(e)})
                         v = s.resume(lid, "approve_send", ans)
+                    elif self.path == "/api/s2/person_reply":     # her own words, in a thread handed to her
+                        try:
+                            v = s.person_reply(lid, body.get("body") or "", lambda *m: mailer(lid, *m))
+                        except GmailError as e:
+                            return self._json(502 if not isinstance(e, GmailAuth) else 401, {"error": str(e)})
                     elif self.path == "/api/s2/booking":
                         v = s.resume(lid, "approve_booking", {"taken": bool(body.get("taken"))})
                     else:

@@ -258,7 +258,7 @@ class HubSpot:
                     key = f"{h.get('at')}|{h.get('who')}"
                     if key in done:
                         continue
-                    who = f"Agent → {html.escape(name)}" if h.get("who") == "us" else f"{html.escape(name)} → us"
+                    who = f"{'Growth Lead' if h.get('by') == 'person' else 'Agent'} → {html.escape(name)}" if h.get("who") == "us" else f"{html.escape(name)} → us"
                     self._note(f"<p><b>{who}</b></p><p>{html.escape(h.get('text') or '').replace(chr(10), '<br>')}</p>",
                                h.get("at") or _now(), [("deals", rec["deal"]), ("contacts", rec["contact"])])
                     done.add(key)
