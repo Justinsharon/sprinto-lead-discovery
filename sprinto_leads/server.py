@@ -63,7 +63,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     sched = {}
 
     from . import leaddb
-    from .why import why_closed
+    from .why import why_closed, why_person
     from .runner import EvalRunner, Runner
     runner, eval_runner = Runner(data_dir), EvalRunner(data_dir)
 
@@ -333,8 +333,13 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                     graded = {r["id"]: r for r in json.loads((data_dir / "evals.json").read_text()).get("results") or []}
                 except (OSError, ValueError):
                     graded = {}
-                for t in s2.values():
-                    t["why"] = why_closed(t, graded)
+                try:
+                    told = set(json.loads(alerts_path.read_text()))
+                except (OSError, ValueError):
+                    told = set()
+                for lid, t in s2.items():
+                    was_told = any(k.startswith(f"{lid}:") and k[len(lid) + 1:].isdigit() for k in told)
+                    t["why"] = why_person(t, graded, was_told) or why_closed(t, graded)
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
