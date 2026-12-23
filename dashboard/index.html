@@ -371,7 +371,7 @@ function renderMail() {
   box.innerHTML = `${who}<label class="sr" for="subj">Subject</label><input id="subj" autocomplete="off" value="${esc(text.subject)}" ${sent ? "readonly" : ""}>
     <label class="sr" for="body">Message</label><textarea id="body" ${sent ? "readonly" : ""}>${esc(text.body)}</textarea>
     ${sent ? `<div class="foot sentbar">${ic("check")}<b>Email sent</b><span class="num">${clock(d.sent.at)}</span><button class="txt" id="toconv">Open conversation</button></div>` : `<div class="foot">${live() ? '<button class="btn-primary" id="sendnow">Approve and send</button>' : '<a class="btn btn-primary" href="/oauth/google/start">Connect Gmail to send</a>'}
-      <button class="quiet" id="redraft">Rewrite</button><button class="quiet" id="reject">Reject…</button><span class="sub num" id="meter"></span></div>`}`;
+      <button class="quiet" id="edit">Edit</button><button class="quiet" id="redraft">Rewrite</button><button class="quiet" id="reject">Reject…</button><span class="sub num" id="meter"></span></div>`}`;
   if (sent) { $("#toconv").onclick = () => { CONV = l.domain; MANUAL = Date.now(); if ($("#drawer").open) $("#drawer").close(); location.hash = "conversations"; render(); }; return; }
   const now = () => [$("#subj").value.trim(), $("#body").value.trim()], same = (x) => x && now()[0] === x.subject.trim() && now()[1] === x.body.trim();
   $("#subj").oninput = $("#body").oninput = () => { DIRTY = !same(text); $("#meter").textContent = same(last) ? "" : `${changedPct(last.subject + " \n " + last.body, now().join(" \n "))}% changed`; };
@@ -385,6 +385,7 @@ function renderMail() {
     } catch (err) { flash("Not sent: " + err.message); }
     BUSY = false; MAILKEY = DIRTY ? MAILKEY : ""; b.disabled = false; b.textContent = "Approve and send"; await refresh();
   };
+  $("#edit").onclick = () => { const t = $("#body"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); };
   $("#reject").onclick = async () => { const why = prompt("Why reject it? The next email learns from this."); if (why === null) return; try { await review("reject", why); DIRTY = false; await refresh(); flash("Rejected"); } catch (e) { flash(e.message); } };
   $("#redraft").onclick = async (e) => { if (DIRTY && !confirm("Discard your edits?")) return; e.target.textContent = "Rewriting…"; e.target.disabled = true;
     try { await api("/api/redraft", {lead_id: l.domain}); DIRTY = false; } catch (err) { flash(err.message); e.target.textContent = "Rewrite"; e.target.disabled = false; } };
