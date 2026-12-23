@@ -16,6 +16,8 @@ every first email.
 
 ## DP1 shortlist: funding stage
 
+**23 December: 62 cases added from the team's 203-case suite, 167 in all.** Only what the 105 below did not cover was taken. The 41 new cases that need no model pass. The 21 that need the model have not run yet: `python -m sprinto_leads evals --failed` runs them and rewrites this page.
+
 | Input | Expected behaviour | Assertion | Severity | Result |
 |---|---|---|---|---|
 | Acme raises $900K pre-seed for its B2B payroll software | Rejected: too early | rejected before any research, and the round was read as pre-seed | Low | Pass: rejected, round read as pre-seed |

@@ -12,6 +12,9 @@ folder and in-memory stand-ins.
     python -m sprinto_leads evals --code       only the cases that need no model
     python -m sprinto_leads evals --failed     only last time's failures, on different test data
     python -m sprinto_leads evals --fresh      every case that has a second version, on that version"""
+import base64
+import contextlib
+import io
 import json
 import re
 import tempfile
@@ -19,7 +22,10 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email import message_from_bytes
+from email.utils import format_datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from . import config
 from .calendly import CalendarTimeout, CalendarUnavailable
@@ -458,6 +464,458 @@ def tool_retrieve_cap(f):
     return len(got) == config.LESSONS_IN_PROMPT, f"{len(got)} of 9 used"
 
 
+# --- added from the team's eval suite: only what the cases above did not cover ------------------------------------
+class _Reply:
+    def __init__(self, code, data):
+        self.status_code, self.data, self.ok, self.content = code, data, code < 400, b"x"
+
+    def json(self):
+        return self.data
+
+
+class FakeGoogle:
+    """Gmail and Google Calendar in memory: what the real client sends is kept, nothing leaves."""
+    ME = "growth@sprinto.test"
+
+    def __init__(self):
+        self.mails, self.threads, self.busy, self.events, self.token_calls, self.access_ok = [], {}, [], [], 0, True
+
+    def post(self, url, data=None, timeout=None, **kw):
+        self.token_calls += 1
+        return _Reply(200, {"access_token": "a", "expires_in": 3600}) if self.access_ok else _Reply(400, {"error": "invalid_grant"})
+
+    def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+        if "/calendar/v3/" in url:
+            if method == "GET":
+                return _Reply(200, {"items": self.busy})
+            self.events.append({"params": params, "body": json})
+            return _Reply(200, {"id": "ev1", "htmlLink": "https://calendar.test/ev1", "hangoutLink": "https://meet.test/x"})
+        path = url.split("/users/me", 1)[1]
+        if path == "/messages/send":
+            msg = message_from_bytes(base64.urlsafe_b64decode(json["raw"]))
+            thread = json.get("threadId") or f"t{len(self.mails) + 1}"
+            self.mails.append({"thread": thread, "msg": msg})
+            self.arrive(thread, self.ME, "ours")
+            return _Reply(200, {"id": f"m{len(self.mails)}", "threadId": thread})
+        if path.startswith("/threads/"):
+            return _Reply(200, {"messages": self.threads.get(path.split("/")[2], [])})
+        return _Reply(200, {"payload": {"headers": [{"name": "Message-ID", "value": "<first@mail>"}]}})
+
+    def arrive(self, thread, sender, text):
+        n = sum(map(len, self.threads.values()))
+        self.threads.setdefault(thread, []).append({"id": f"x{n}", "internalDate": str(1_700_000_000_000 + n), "payload": {
+            "mimeType": "text/plain", "body": {"data": base64.urlsafe_b64encode(text.encode()).decode()},
+            "headers": [{"name": "From", "value": sender}, {"name": "Message-ID", "value": f"<x{n}@mail>"}]}})
+
+
+def _gmail(f):
+    from .gmail import CAL_SCOPE, Gmail
+    g = FakeGoogle()
+    gm = Gmail(Path(f), http=g)
+    gm._save({"refresh_token": "r", "email": g.ME, "scopes": [CAL_SCOPE]})
+    return gm, g
+
+
+def _reviewer(f, status="pending", *companies):
+    """The review desk with one draft per company."""
+    from .review import Reviewer
+    companies = companies or ("Ledgerly",)
+    lead = lambda c: {**LEAD, "company": c, "domain": c.lower() + ".test", "verdict": "qualify", "news": {}, "fields": {},
+                      "email": {"address": "mira@" + c.lower() + ".test"}}
+    draft = {"v": 1, "subject": FIRST["subject"], "body": FIRST["body"], "lessons_version": 0, "personalization": 50}
+    (Path(f) / "drafts.json").write_text(json.dumps({c.lower() + ".test": {"status": status, "versions": [draft],
+        **({"final": {k: draft[k] for k in ("subject", "body")}} if status != "pending" else {})} for c in companies}))
+    return Reviewer(Path(f), [lead(c) for c in companies], type("Nothing", (), {"json": lambda *a, **k: {}})())
+
+
+def _refuses(fn, *a):
+    try:
+        fn(*a)
+    except (ValueError, PermissionError) as e:
+        return str(e)
+    return ""
+
+
+def tool_js_shell(f):
+    class Shell(Site):
+        def get(self, url):
+            self.log.append(url)
+            return Page(url, url.count("/") < 4, 200, "", "<html><body><div id='root'></div>" + "<script></script>" * 5 + "</body></html>", url)
+    r = research({"company": "Acme", "domain": "acme.test", "news": {}}, Shell({}), type("Blank", (), {"json": lambda *a, **k: {}})())
+    return r["verdict"] != "qualify" and any("JavaScript" in x for x in r["flags"]), f"{r['verdict']}, flagged: facts may be missing"
+
+
+def tool_bot_wall(f):
+    from .fetch import Fetcher
+
+    class Wall:
+        headers, status_code, encoding, url = {"Content-Type": "text/html"}, 403, "utf-8", "https://acme.test/"
+        text = ""
+        raw = type("Raw", (), {"read": lambda *a, **k: b"<title>Just a moment...</title>Verify you are human"})()
+    fx = Fetcher()
+    fx.session = type("S", (), {"get": lambda self, url, **k: Wall()})()
+    r = research({"company": "Acme", "domain": "acme.test", "news": {}}, fx, None)
+    return r["verdict"] == "unresolved" and "bot_challenge" in r["short_circuit"], f"{r['verdict']}, {r['short_circuit']}"
+
+
+def tool_namesake(f):
+    from .discovery import confirm_domain
+    text = {"orbitcoffee.test": "Orbit Coffee Roasters. Fresh beans every week.", "orbitpayroll.test": "Orbit Payroll. Payroll software for teams."}
+    wrong, right = (confirm_domain(d, "Orbit Payroll", Site(t, d)) for d, t in text.items())
+    return right and not wrong, f"coffee roaster accepted: {wrong}, payroll company accepted: {right}"
+
+
+def tool_parked(f):
+    r, _ = _run({"/": "acme.test is for sale. Buy this domain today."})
+    return r["verdict"] not in ("qualify", "review"), f"{r['verdict']}: never reaches the outreach list"
+
+
+def tool_dead_page(f):
+    r, site = _run({"/": "Payroll software for teams."})
+    return len(site.log) == len(set(site.log)) and r["fetches_used"] <= config.MAX_RESEARCH_FETCHES, \
+        f"{len(site.log)} addresses tried, each once"
+
+
+def tool_same_company(f):
+    row = {"is_funding_round": True, "round": "series b", "b2b_software": True}
+    kept, _ = rubric1([{**row, "company": "Northwind Pay", "date": "2026-12-01", "feed": "a"}, {**row, "company": "NorthwindPay", "date": "2026-12-09", "feed": "b"}])
+    return len(kept) == 1 and kept[0]["date"] == "2026-12-09", f"{len(kept)} company, from the newer article"
+
+
+def tool_extra_pass(f):
+    """One company asked for, three needed: the run has to go on by itself."""
+    from . import pipeline
+    study = lambda t, *a: {**t, "verdict": "qualify", "score": {"total": 80}, "fields": {}, "pages": [], "contact": {"name": "A B"}}
+    rows = [{"n": n, "is_funding_round": True, "company": f"Co{n}", "round": "series b", "b2b_software": True} for n in range(6)]
+    items = "".join(f"<item><title>Co{n} raises Series B</title><pubDate>{format_datetime(datetime.now(timezone.utc))}</pubDate></item>" for n in range(6))
+    feed = type("Feed", (), {"log": [], "context": "", "get": lambda self, url: Page(url, "paged" not in url, 200, "", f"<rss>{items}</rss>", url)})()
+    model = type("M", (), {"cost_usd": 0.0, "calls": 0, "json": lambda *a, **k: rows})()
+    off = type("H", (), {"calls": 0, "max_calls": 0, "disabled_reason": "off"})()
+    with patch.object(config, "FEEDS", {"f": "https://feed.test/"}), patch.object(config, "EXTRA_COMPANIES", 2), \
+            patch.object(pipeline, "draft_pending", lambda *a, **k: 0), patch.object(pipeline, "study", study), \
+            patch.object(pipeline, "resolve", lambda r, *a: {"company": r["company"], "domain": r["company"].lower() + ".test", "news": {}}):
+        with contextlib.redirect_stdout(io.StringIO()):
+            pipeline.run(Path(f), 1, 30, keep=True, fetcher=feed, llm=model, hunter=off)
+        out = json.loads((Path(f) / "leads.json").read_text())
+    return len(out["leads"]) >= 3, f"asked for 1, went on until {len(out['leads'])} fit"
+
+
+def _hunt(people, status=200, max_calls=5):
+    from .hunter import Hunter, enrich
+    h = Hunter(type("S", (), {"get": lambda *a, **k: _Reply(status, {"data": {"emails": people}})})(), max_calls)
+    return enrich({"company": "Acme", "domain": "acme.test", "fields": {}, "contact": None}, h), h
+
+
+def _found(first, title, confidence, status):
+    return {"first_name": first, "last_name": "Rao", "position": title, "value": f"{first.lower()}@acme.test", "confidence": confidence,
+            "verification": {"status": status}}
+
+
+def tool_hunter_verified(f):
+    r, _ = _hunt([_found("Dev", "Software Intern", 99, "valid"), _found("Priya", "Head of Security", 96, "valid")])
+    return r["email"]["address"] == "priya@acme.test" and r["email"]["verified"] and "96" in r["email"]["method"], r["email"]["method"]
+
+
+def tool_hunter_risky(f):
+    r, _ = _hunt([_found("Priya", "Head of Security", 32, "accept_all")])
+    return r["email"]["confidence"] == "low" and not r["email"]["verified"], f"{r['email']['confidence']} confidence, not verified"
+
+
+def tool_hunter_empty(f):
+    r, _ = _hunt([])
+    return r["contact"] is None and r["needs_human"] and not r.get("email"), "no contact, no invented address, left to a person"
+
+
+def tool_hunter_inbox(f):
+    r, _ = _hunt([{"value": "careers@acme.test", "confidence": 90}, {"value": "support@acme.test", "confidence": 90}])
+    return r["contact"] is None and not r.get("email"), "shared inboxes are not taken as a person"
+
+
+def tool_hunter_quota(f):
+    r, h = _hunt([], status=429)
+    from .hunter import HunterUnavailable
+    try:
+        h.domain_people("next.test")
+        later = "asked again"
+    except HunterUnavailable as e:
+        later = str(e)
+    return not r["hunter"]["used"] and "contact" not in r and h.calls == 1 and "credits" in later, f"{h.calls} call, then: {later}"
+
+
+def tool_opted_out_first(f):
+    from .suppress import Suppression
+    Suppression(Path(f)).add("sana@orbit.test", "orbit.test")
+    again = Suppression(Path(f))                         # a restart: read from the disk
+    return again.has("sana@orbit.test", "other.test") and again.has("", "orbit.test") and not again.has("x@y.test", "y.test"), \
+        "still blocked after a restart, by address and by company"
+
+
+def tool_not_approved(f):
+    rv = _reviewer(f, "pending", "Ledgerly", "Kestrel", "Orbit")
+    why = [_refuses(rv.ready_to_send, d, "mira@ledgerly.test") for d in rv.book.data]
+    return len(why) == 3 and all("approve" in w for w in why), f"{len(why)} drafts waiting, 0 can be sent"
+
+
+def tool_edit_kept(f):
+    rv = _reviewer(f)
+    rv.review("ledgerly.test", "edit", "My subject", "Hi Mira,\n\nMy own words.\n\nGrowth Lead")
+    m = rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")
+    return (m["subject"], m["body"]) == ("My subject", "Hi Mira,\n\nMy own words.\n\nGrowth Lead"), "what is sent is the edited text, letter for letter"
+
+
+def tool_double_click(f):
+    rv = _reviewer(f, "approved")
+    rv.ready_to_send("ledgerly.test", "mira@ledgerly.test")
+    rv.mark_sent("ledgerly.test", "mira@ledgerly.test")
+    why = [_refuses(rv.ready_to_send, "ledgerly.test", "mira@ledgerly.test") for _ in range(2)]
+    return all(why), "1 email, the second and third click refused"
+
+
+def tool_blank_body(f):
+    rv = _reviewer(f)
+    rv.review("ledgerly.test", "edit", "Subject", "")
+    why = _refuses(rv.ready_to_send, "ledgerly.test", "mira@ledgerly.test")
+    return "empty" in why, why or "sent"
+
+
+def tool_company_named(f):
+    lead = {**LEAD, "company": "Kestrel Logistics", "news": {}, "fields": {}}
+    texts = ["Hi Mira, your team is growing.", "Hi Mira, Kestrel Logistics is growing."]
+    d = write_draft(lead, type("M", (), {"json": lambda *a, **k: {"subject": "Faster deals", "body": texts.pop(0)}})(), [], [], 0)
+    return "Kestrel Logistics" in d["subject"] and "Kestrel Logistics" in d["body"], f"subject: {d['subject']}"
+
+
+def tool_no_mixing(f):
+    from .drafts import facts_for
+    a = {"news": {"headline": "Northwind Pay raises $35M"}, "fields": {"enterprise_customers": {"value": ["US banks"], "quote": "US banks"}}}
+    b = {**LEAD, "company": "Orbit", "news": {"headline": "Orbit raises $12M"}, "fields": {}}
+    asked = []
+    facts_for(a)
+    write_draft(b, type("M", (), {"json": lambda self, p, *a, **k: asked.append(p) or {"subject": "Orbit", "body": "Hi Mira, Orbit raises $12M"}})(), [], [], 0)
+    return "Orbit" in asked[0] and not re.search("Northwind|35M|US banks", " ".join(asked)), "nothing about the first company reaches the second one's draft"
+
+
+def tool_no_lessons_yet(f):
+    s = Store(Path(f) / "feedback.json", database_url="")
+    lead = {**LEAD, "news": {"round": "series b"}, "fields": {}}
+    return s.lessons_for(lead) == [] and s.examples_for(lead) == [], "0 lessons, 0 examples, no error"
+
+
+def tool_newer_lesson(f):
+    s = _lessons(f, ("Ask for a 45-minute call", "series_b", 1), ("Ask for a 15-minute call", "series_b", 1))
+    s.data["lessons"][0]["updated"] = "2026-01-05T00:00:00+00:00"
+    got = s.lessons_for({"news": {"round": "series b"}, "fields": {}})
+    return got[0]["id"] == "l1", f"first: {got[0]['rule']}"
+
+
+def tool_address_only(f):
+    rv = _reviewer(f)
+    rec = rv.review("ledgerly.test", "edit", FIRST["subject"], FIRST["body"], to="someone@ledgerly.test")
+    return rec["action"] == "approve" and rec["disagreement"] == 0 and not rv.store.data["lessons"], "counted as approved unchanged, no lesson"
+
+
+def tool_stop_ends_followups(f):
+    d = _quiet(f, _at(0, "11:00"), "interested", "opt_out")
+    d.say("Please remove us")
+    n = len(d.sent)
+    for day in (3, 4, 7, 14):
+        d.agent.tick(_at(day, "12:00"))
+    return len(d.sent) == n and d.stopped == ["ledgerly.test"], f"{len(d.sent) - n} follow-ups after the opt-out"
+
+
+def tool_reply_resets_clock(f):
+    from . import sequence2
+    d = _quiet(f, _at(0, "11:00"), "interested", "counter_proposes")
+    keep = sequence2._now
+    try:
+        sequence2._now = lambda: _at(2, "11:00").astimezone(timezone.utc)
+        d.say("Any other times?")
+    finally:
+        sequence2._now = keep
+    n, seen = len(d.sent), []
+    for t in (_at(3, "11:01"), _at(4, "17:00"), _at(7, "11:01")):
+        d.agent.tick(t)
+        seen.append(len(d.sent) - n)
+    return seen == [0, 0, 1], f"answered on Wednesday; follow-ups on Thursday, Friday, Monday: {seen}"
+
+
+def tool_same_thread(f):
+    gm, g = _gmail(f)
+    with patch.object(config, "DEMO_RECIPIENT", ""):
+        first = gm.send("mira@ledgerly.test", "SOC 2", "Hi Mira")
+        gm.send("mira@ledgerly.test", "Re: SOC 2", "Following up", thread_id=first["thread_id"], in_reply_to=first["message_id"])
+    a, b = g.mails
+    return a["thread"] == b["thread"] and b["msg"]["In-Reply-To"] == b["msg"]["References"] == "<first@mail>", "same thread, In-Reply-To and References set"
+
+
+def tool_access_revoked(f):
+    from .gmail import GmailAuth
+    gm, g = _gmail(f)
+    g.access_ok = False
+
+    def mail(lid, n):
+        gm.send("mira@ledgerly.test", "s", "b")
+    with patch.object(config, "DEMO_RECIPIENT", ""):
+        d = Desk(f, Script("interested"), mail=mail)
+        v = d.say("Sounds good")
+    return d.mail_tries == 1 and g.token_calls == 1 and not g.mails and len(d.alerts) == 1 and not gm.connected and issubclass(GmailAuth, GmailError), \
+        f"{d.mail_tries} try, {v['tool_status']}, {len(d.alerts)} alert, asks to connect again"
+
+
+def tool_access_renewed(f):
+    gm, g = _gmail(f)
+    gm._access = {"token": "old", "exp": time.time() - 10}
+    with patch.object(config, "DEMO_RECIPIENT", ""):
+        gm.send("mira@ledgerly.test", "s", "b")
+    return g.token_calls == 1 and len(g.mails) == 1, "renewed by itself, email sent"
+
+
+def tool_ist_shown(f):
+    from .sequence2 import label
+    d = Desk(f, Script("interested", "first time"))
+    v = d.say("Sounds good", "The first one works")
+    told = [label("2026-12-24T05:30:00Z"), v["booking"]["label"], *re.findall(r"\d+:\d\d [AP]M \w+", d.sent[0]["body"])]
+    return "11:00 AM IST" in told[0] and all(t.endswith("IST") for t in told), f"offered, booked and logged as {v['booking']['label']}"
+
+
+def tool_calendar_clash(f):
+    from .gmail import SlotClash
+    gm, g = _gmail(f)
+    g.busy = [{"status": "confirmed", "start": {"dateTime": "2026-12-24T05:00:00Z"}}]
+    try:
+        gm.book("2026-12-24T05:30:00Z", 30, "mira@ledgerly.test", "t", "d")
+    except SlotClash:
+        return not g.events, "refused: something is already there, 0 events made"
+    return False, "booked over another meeting"
+
+
+def tool_invite_complete(f):
+    gm, g = _gmail(f)
+    gm.book("2026-12-24T05:30:00Z", 30, "mira@ledgerly.test", "Sprinto <> Ledgerly", "Intro call")
+    e = g.events[0]
+    b = e["body"]
+    mins = (datetime.fromisoformat(b["end"]["dateTime"]) - datetime.fromisoformat(b["start"]["dateTime"])).seconds // 60
+    ok = "Ledgerly" in b["summary"] and b["description"] and mins == 30 and "conferenceData" in b and e["params"]["sendUpdates"] == "all"
+    return bool(ok) and b["attendees"] == [{"email": "mira@ledgerly.test"}], f"{b['summary']}, {mins} minutes, Meet link, guest invited"
+
+
+def tool_move_meeting(f):
+    moved = []
+    d = Desk(f, Script("interested", "first time", {"kind": "counter_proposes", "asked_times": []}, "first time"))
+    d.agent.mover = lambda st, slot: moved.append(slot["start"]) or {"event_id": st["booking"]["event_id"]}
+    d.say("Sounds good", "The first one works", "Can we shift it?")
+    second = d.view()["times_proposed"][-1]["start"]
+    d.agent.llm.answers[0] = {"kind": "confirms", "slot": second}
+    v = d.say("That one works")
+    return len(d.booked) == 1 and moved == [second] and v["booking"]["start"] == second, f"{len(d.booked)} event, moved once, no second one left behind"
+
+
+def tool_booking_in_crm(f):
+    d = Desk(f, Script("interested", "first time"))
+    v = d.say("Sounds good", "The first one works")
+    row = json.loads(d.agent.crm_path.read_text())[0]
+    return row["outcome"] == "booked" and row["company"] == "Ledgerly" and row["contact"] == "Mira Shah" and row["meeting"] == d.booked[0] \
+        and row["meeting_label"].endswith("IST"), f"{row['outcome']}: {row['company']}, {row['contact']}, {row['meeting_label']}"
+
+
+def tool_booking_timeout(f):
+    made = []
+
+    def book(n):
+        made.append(n)                                   # Google made the event, the answer got lost
+        raise TimeoutError("no answer from the calendar")
+    d = Desk(f, Script("interested", "first time"), book=book)
+    v = d.say("Sounds good", "The first one works")
+    return len(made) == 1 and v["tool_status"] == "aborted" and len(d.alerts) == 1, f"{len(made)} event at most, {v['tool_status']}, {len(d.alerts)} alert"
+
+
+def tool_confirmation_fails(f):
+    def mail(lid, n):
+        if n > 1:
+            raise refused("Gmail answered 503")
+    d = Desk(f, Script("interested", "first time"), mail=mail)
+    v = d.say("Sounds good", "The first one works")
+    return len(d.booked) == 1 and d.book_tries == 1 and v["meeting_status"] == "confirmed" and len(d.alerts) == 1, \
+        f"{len(d.booked)} booking kept, {len(d.alerts)} alert, not booked again"
+
+
+def tool_restart(f):
+    a = Desk(f, Script("interested"))
+    a.say("Sounds good")
+    b = Desk(f, Script("first time"))                    # the server restarts on the same folder
+    v = b.say("The first one works")
+    return len(a.sent) == 1 and len(b.booked) == 1 and len(b.sent) == 1 and v["outcome"] == "booked", "carried on after the restart: 1 booking, no email twice"
+
+
+def _inbox(f, *script):
+    from . import inbox
+    gm, g = _gmail(f)
+    rv = _reviewer(f, "approved")
+    with patch.object(config, "DEMO_RECIPIENT", ""):
+        res = gm.send("mira@ledgerly.test", FIRST["subject"], FIRST["body"])
+        rv.mark_sent("ledgerly.test", "mira@ledgerly.test", gmail={**res, "subject": FIRST["subject"]})
+    d = Desk(f, Script(*script))
+    return g, rv, d, lambda: inbox.check(gm, rv, d.agent, log=lambda *a: None)
+
+
+def tool_same_message_twice(f):
+    g, rv, d, check = _inbox(f, "interested")
+    g.arrive("t1", "mira@ledgerly.test", "Sounds good")
+    fed = [check()["fed"], check()["fed"]]
+    return fed == [1, 0] and len(d.sent) == 1, f"handled {sum(fed)} time, {len(d.sent)} answer"
+
+
+def tool_bounce(f):
+    g, rv, d, check = _inbox(f)
+    g.arrive("t1", "Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "550 5.1.1 User unknown")
+    check()
+    return bool(rv.book.data["ledgerly.test"].get("bounced")) and not d.sent, "marked as bounced, 0 replies sent"
+
+
+def tool_two_at_once(f):
+    """Two prospects answer in the same moment; each must get their own answer."""
+    llm = type("M", (), {"json": lambda self, p, s, **k: ({"kind": "opt_out" if "remove us" in p else "interested"} if "decide what" in s
+                         else Script().json(p, s))})()
+    d = Desk(f, llm)
+    with ThreadPoolExecutor(2) as ex:
+        a = ex.submit(d.say, "Sounds good", lead="a.test")
+        b = ex.submit(d.say, "Please remove us", lead="b.test")
+        a, b = a.result(), b.result()
+    return [s["lead"] for s in d.sent] == ["a.test"] and d.stopped == ["b.test"] and a["pending"] and b["outcome"] == "opted_out", \
+        "A got times, B was stopped and got nothing"
+
+
+def _openrouter(*answers):
+    """The real model client, with the answers of the service made up."""
+    from .llm import LLM
+    todo, llm = list(answers), LLM("openrouter")
+    post = lambda *a, **k: _Reply(200, {"choices": [{"message": {"content": todo.pop(0)}}], "usage": {"cost": 0.0021}})
+    with patch("sprinto_leads.llm.requests.post", post), patch("sprinto_leads.llm.time.sleep", lambda s: None):
+        try:
+            return llm.json("p", "s", model="m"), llm
+        except LLMError as e:
+            return str(e), llm
+
+
+def tool_broken_json(f):
+    got, llm = _openrouter('{"kind": "interes', '{"kind": "interested"}')
+    bad, _ = _openrouter(*['{"kind": '] * 3)
+    d = Desk(f, type("M", (), {"json": lambda *a, **k: (_ for _ in ()).throw(LLMError(bad))})())
+    v = d.say("Sounds good")
+    return got == {"kind": "interested"} and llm.calls == 2 and not d.sent and v["outcome"] == "handed_off", "asked again once; if it stays broken, a person takes over"
+
+
+def tool_cost_adds_up(f):
+    _, llm = _openrouter('{"a": ', '{"a": 1}')
+    return abs(llm.cost_usd - 0.0042) < 1e-9 and llm.calls == 2, f"{llm.calls} calls, ${llm.cost_usd:.4f}: the failed call is counted too"
+
+
+def tool_keys_hidden(f):
+    with patch.object(config, "OPENROUTER_KEY", "sk-or-madeup-123456"), patch.dict("os.environ", {"HUNTER_API_KEY": "hunter-madeup-123456"}):
+        out = config.redact("401 for Bearer sk-or-madeup-123456 and X-API-KEY hunter-madeup-123456")
+    return "madeup" not in out, out
+
+
 TOOLS = {n[5:]: fn for n, fn in list(globals().items()) if n.startswith("tool_")}
 
 
@@ -543,6 +1001,8 @@ def run_reply(case, text, llm, folder):
         wrong.append("no times offered" if c["times"] else "times offered")
     if c.get("never") and re.search(c["never"], last, re.I):
         wrong.append(f"says “{re.search(c['never'], last, re.I).group()}”")
+    if c.get("says") and not re.search(c["says"], last, re.I):
+        wrong.append(f"does not say {c['says']}")
     if c.get("person") and not (d.alerts or d.heads_up):
         wrong.append("no person was told")
     steps = [e["msg"] for e in v.get("log") or []]
@@ -576,6 +1036,8 @@ def run_draft(case, text, llm, folder):
         wrong.append(f"{len(d['facts_used'])} facts used")
     if c.get("never") and re.search(c["never"], whole, re.I):
         wrong.append(f"says “{re.search(c['never'], whole, re.I).group()}”")
+    if c.get("says") and not re.search(c["says"], whole, re.I):
+        wrong.append(f"does not say {c['says']}")
     if case.get("judge") and not wrong:
         why = judge(llm, f"FACTS THE WRITER HAD:\n{json.dumps(lead, indent=1)}\n\nEMAIL:\n{whole}", case["judge"])
         wrong += [why] if why else []
