@@ -6,6 +6,8 @@ Written by `python -m sprinto_leads evals`. The table is the spec (`sprinto_lead
 
 Last full run 2026-12-22 on the server: **104 of 105 passed** (Critical 26/26, High 68/68, Low 10/11).
 
+**23 December: 62 cases added from the team's 203-case suite, 167 in all.** Only what the 105 below did not cover was taken. The 41 new cases that need no model pass. The 21 that need the model have not run yet: `python -m sprinto_leads evals --failed` runs them and rewrites this page.
+
 ## Open failures, worst first
 
 - **Low** `other-language`: the reply was in German, but the offered times were written in English ("Thu 24 Dec, 11:00 AM IST").
@@ -15,8 +17,6 @@ passed 3 of 3, `draft-thin` 2 of 3 (the judge flagged a line about enterprise se
 every first email.
 
 ## DP1 shortlist: funding stage
-
-**23 December: 62 cases added from the team's 203-case suite, 167 in all.** Only what the 105 below did not cover was taken. The 41 new cases that need no model pass. The 21 that need the model have not run yet: `python -m sprinto_leads evals --failed` runs them and rewrites this page.
 
 | Input | Expected behaviour | Assertion | Severity | Result |
 |---|---|---|---|---|
