@@ -63,6 +63,7 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
     sched = {}
 
     from . import leaddb
+    from .why import why_closed
     from .runner import EvalRunner, Runner
     runner, eval_runner = Runner(data_dir), EvalRunner(data_dir)
 
@@ -328,6 +329,12 @@ def serve(port: int, data_dir: Path, llm=None, host: str | None = None):
                         t["crm_logged_local"] = bool(t.get("crm_logged"))
                         t["crm_logged"] = (bool(r.get("synced_at")) and not r.get("error")
                                            and r.get("status") == (status_of(t) or "email_sent"))
+                try:
+                    graded = {r["id"]: r for r in json.loads((data_dir / "evals.json").read_text()).get("results") or []}
+                except (OSError, ValueError):
+                    graded = {}
+                for t in s2.values():
+                    t["why"] = why_closed(t, graded)
                 crm = [] if reviewer.read_only else scheduler().crm()
                 rs = reviewer.state()
                 return self._json(200, {"run": run, "sender": sender, **rs, "s2": s2, "s2_config": s2_config(),
